@@ -166,7 +166,7 @@ BASIC_INPUT_DICT = {
     KEY_CARRIAGEWAY_WIDTH: None,
     KEY_INCLUDE_MEDIAN: "No",
     KEY_FOOTPATH: "None",
-    KEY_SKEW_ANGLE: None,
+    KEY_SKEW_ANGLE: 0.0,
     KEY_DESIGN_MODE: "Optimized",
     KEY_GIRDER: steel_properties[12],
     KEY_CROSS_BRACING: steel_properties[12],
