@@ -45,6 +45,9 @@ class PlateGirderCLI:
             raise FileExistsError(
                 f"PDF report's auxiliary file already exists: {tex_path}"
             )
+        from osdagbridge_core.cli.report_figures import capture_cli_report_figures
+
+        figure_data = capture_cli_report_figures(self.backend)
         request = ReportRequest(
             metadata=ReportMetadata(
                 project_name=requested_path.stem,
@@ -55,14 +58,16 @@ class PlateGirderCLI:
             ),
             options=ReportOptions(
                 sections=["loads", "analysis", "design_checks", "drawings"],
-                include_figures=False,
+                include_figures=True,
                 include_toc=True,
                 include_pdf=True,
             ),
             output_dir=str(pdf_path.parent),
             file_stem=pdf_path.stem,
         )
-        report_result = self.backend.generate_design_report(request, {})
+        report_result = self.backend.generate_design_report(
+            request, {"figure_data": figure_data}
+        )
         if not report_result.pdf_path:
             raise RuntimeError("The PDF report could not be generated.")
         return Path(report_result.pdf_path)
