@@ -1184,7 +1184,7 @@ class PlateGirderBridge:
                 'reactions':  rxn_sum or {},
             }
 
-        output_dict[KEY_LL_APPLIED_BRAKING] = self.grillage_model.applied_braking
+        output_dict[KEY_LL_APPLIED_BRAKING] = getattr(self.grillage_model, "applied_braking", {})
         payload = build_report_payload(request, report_inputs, output_dict)
         payload.girder_report_details = get_girder_report_details(self)
 
