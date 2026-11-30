@@ -6,7 +6,8 @@ import xarray as xr
 from setu.postprocess.girder_response import STEEL_SELF_WEIGHT, SUPERIMPOSED, SURFACING_STAGE, WET_SLAB
 from setu.postprocess.result_dataset import DISPLACEMENT_COMPONENTS, FORCE_COMPONENTS
 from setu.utils.constants import (
-    BASIC, BIGGER_IS_WORSE, DEAD, FREQUENT, MAX_MOMENT, QUASI_PERMANENT, RARE, SEISMIC_COMBINATION, SURFACING)
+    BASIC, BIGGER_IS_WORSE, DEAD, FREQUENT, LIVE, MAX_MOMENT, QUASI_PERMANENT, RARE, SEISMIC, SEISMIC_COMBINATION, SURFACING,
+    THERMAL, WIND)
 
 ops = import_module("openseespy.opensees")  # a compiled module: imported by name so type checkers do not judge its commands against an empty stub
 N_PER_KN = 1000.0
@@ -16,6 +17,8 @@ LIVE_LOAD_CASE = "1.0 LL"
 BRAKING_CASE = "Braking Load"
 COMBINATION_PREFIX = {BASIC: "BASIC_", SEISMIC_COMBINATION: "SEISMIC_", RARE: "SLS_RARE_", FREQUENT: "SLS_FREQUENT_",
                       QUASI_PERMANENT: "SLS_QP_"}
+GROUP_LABELS = {DEAD: "DL", SURFACING: "DW", LIVE: "LL", WIND: "WL", THERMAL: "TL", SEISMIC: "EQ", "special vehicle": "SV",
+                "construction live load": "CLL", "shuttering": "SH"}
 ENVELOPES = {"Envelope ULS": ("BASIC_", "SEISMIC_"), "Envelope SLS": ("SLS_",)}
 SKELETON_MATERIAL = 1
 SKELETON_AREA = 1.0  # the skeleton is geometry for OsdagBridge's readers and is never analysed
@@ -42,12 +45,24 @@ def load_states(values):
 
 # Each distinct governing state by its load case name: its girder forces and its brace members' axial forces.
 def governing_states(diagrams):
-    return {f"{prefix}: {'; '.join(targets)}": (forces, braces) for prefix, (targets, forces, braces, _) in distinct_governing_states(diagrams.governing).items()}
+    return {f"{prefix}: {factored_loads(first)}": (forces, braces) for prefix, (_, forces, braces, first) in distinct_governing_states(diagrams.governing).items()}
 
 
 # The first governing value behind each named governing state: its combination's shares give the state's dead and surfacing factors.
 def governing_values_of_states(diagrams):
-    return {f"{prefix}: {'; '.join(targets)}": first for prefix, (targets, _, _, first) in distinct_governing_states(diagrams.governing).items()}
+    return {f"{prefix}: {factored_loads(first)}": first for prefix, (_, _, _, first) in distinct_governing_states(diagrams.governing).items()}
+
+
+# A governing state's loads with the factors applied, e.g. "1.35 DL + 1.75 DW + 1.5 LL + 0.9 WL"; groups factored 0 are left out.
+def factored_loads(diagram):
+    factors = diagram.governing.factors or {}
+    return " + ".join(f"{factor_text(factor)} {GROUP_LABELS.get(group, group)}" for group, factor in factors.items() if factor) or diagram.governing.combination
+
+
+# 1 -> "1.0", 1.35 -> "1.35", 0.2 -> "0.2"
+def factor_text(factor):
+    text = f"{factor:.2f}".rstrip("0")
+    return text + "0" if text.endswith(".") else text
 
 
 # Identical solved states named once per limit state, listing every girder value they govern.

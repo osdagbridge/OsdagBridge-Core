@@ -2016,3 +2016,28 @@ def get_channel_section_list() -> list[str]:
 CHECK_NAME_ULS_SHEAR = "ULS Shear"
 CHECK_NAME_ULS_SHEAR_BUCKLING = "ULS Shear Buckling"
 CHECK_NAME_LTB_CONSTRUCTION = "LTB (Construction Stage)"
+
+# Full forms of the short load names in load case / combination names (dropdown tooltips, report legend).
+LOAD_ABBREVIATIONS = {
+    "SW": "Steel girder self weight",
+    "DD": "Deck slab dead load",
+    "SIDL": "Superimposed dead load (crash barrier, railing)",
+    "DL": "Dead load (self weight + deck + SIDL)",
+    "DW": "Wearing course / surfacing",
+    "LL": "Live load (vehicles, footpath, braking)",
+    "WL": "Wind load",
+    "TL": "Temperature load",
+    "EQ": "Seismic (earthquake) load",
+    "SV": "Special vehicle",
+    "CLL": "Construction live load",
+    "SH": "Shuttering load",
+    "ULS": "Ultimate limit state",
+    "SLS": "Serviceability limit state",
+}
+
+
+# "DL = Dead load ..." lines for the short names used in one load case name (all of them when no name is given).
+def load_abbreviation_legend(name=None):
+    import re
+    used = LOAD_ABBREVIATIONS if name is None else [a for a in LOAD_ABBREVIATIONS if re.search(rf"(?<![A-Za-z]){a}(?![A-Za-z])", name)]
+    return [f"{a} = {LOAD_ABBREVIATIONS[a]}" for a in used]

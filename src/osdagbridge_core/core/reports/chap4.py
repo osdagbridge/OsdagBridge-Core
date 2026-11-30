@@ -6,6 +6,7 @@ from osdagbridge_core.core.utils.common import (
     KEY_SD_DEFL_TOTAL_RAW,
     KEY_SD_DEFL_TOTAL,
     KEY_SD_APPLIED_CAMBER,
+    load_abbreviation_legend,
 )
 from osdagbridge_core.core.reports.report_utils import (
     _tex, _fig_embed, render_analysis_demands_table, render_report_table,
@@ -34,8 +35,9 @@ def ch4_analysis(asum, fig_paths, bridge: "ReportDataBridge"):
     def _merged_row(lc, bm_d, rxn_d):
         bm_d  = bm_d  or {}
         rxn_d = rxn_d or {}
+        case, sep, factors = str(lc).partition(": ")  # "BASIC_1: 1.35 DL + ..." -> case ID, then its factors on a second line
         return (
-            _tex(lc)                              + r" & "
+            _tex(case) + (r":\newline " + " + ".join(_tex(term).replace(" ", "~") for term in factors.split(" + ")) if sep else "") + r" & "
             + _fmt(bm_d.get('max_bm'))           + r" & "
             + _tex(bm_d.get('bm_girder', '---')) + r" & "
             + _fmt(bm_d.get('bm_location'))      + r" & "
@@ -177,6 +179,8 @@ def ch4_analysis(asum, fig_paths, bridge: "ReportDataBridge"):
 A grillage model was used for structural analysis. The deck is idealized as a grid of elastic beam elements --- longitudinal members represent the composite steel girders with effective slab, and transverse members represent the slab or cross frames. This section summarizes the critical output from that analysis.
 
 """ + render_analysis_demands_table(merged_body) + r"""
+
+\noindent{\small \textit{Load abbreviations:} """ + _tex("; ".join(load_abbreviation_legend())) + r""".}
 
 \vspace{1em}
 \noindent
