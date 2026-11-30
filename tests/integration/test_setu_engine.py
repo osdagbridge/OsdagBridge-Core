@@ -323,7 +323,8 @@ def test_surfaces_dropped(setu_bridge):
 
 # The report's wind and seismic forces, and the design bars for a dropdown load case, match ospgrillage's feature set.
 def test_report_forces_and_case_bars(setu_bridge):
-    for key in (C.KEY_WL_TRANSVERSE_WIND_FORCE, C.KEY_WL_LONGITUDINAL_WIND_FORCE, C.KEY_WL_VERTICAL_WIND_FORCE, C.KEY_SL_FORCE_LONGITUDINAL, C.KEY_SL_FORCE_TRANSVERSE):
+    for key in (C.KEY_WL_TRANSVERSE_WIND_FORCE, C.KEY_WL_LONGITUDINAL_WIND_FORCE, C.KEY_WL_VERTICAL_WIND_FORCE, C.KEY_SL_FORCE_LONGITUDINAL, C.KEY_SL_FORCE_TRANSVERSE,
+                C.KEY_SL_FORCE_VERTICAL, C.KEY_SL_DEAD_LOAD_WEIGHT, C.KEY_SL_LIVE_LOAD_WEIGHT):
         assert setu_bridge.output_dict[key] > 0
     assert setu_bridge.output_dict[C.KEY_SL_FORCE_TRANSVERSE] > setu_bridge.output_dict[C.KEY_SL_FORCE_LONGITUDINAL]
     for load_case in setu_bridge.get_available_loadcases():

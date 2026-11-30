@@ -4,6 +4,8 @@ from osdagbridge_core.core.utils.common import (
     KEY_TS_NO_OF_GIRDERS,
     KEY_SD_DEFL_LIVE_RAW,
     KEY_SD_DEFL_TOTAL_RAW,
+    KEY_SD_DEFL_TOTAL,
+    KEY_SD_APPLIED_CAMBER,
 )
 from osdagbridge_core.core.reports.report_utils import (
     _tex, _fig_embed, render_analysis_demands_table, render_report_table,
@@ -61,29 +63,34 @@ def ch4_analysis(asum, fig_paths, bridge: "ReportDataBridge"):
     except (TypeError, ValueError):
         n = 1
 
-    _live_mm  = None
-    _total_mm = None
+    _live_mm = None
+    _gov = None  # (net, raw, camber) of the girder with the worst net total
     for _gi in range(1, n + 1):
-        # RAW (pre-camber) — this is the Analysis Results chapter, so it must report what
-        # the analysis produced and match the deflection plots below.
+        # Raw (pre-camber) totals match the deflection plots; the check uses the net total after camber, as Table 5.10 does.
         _l = bridge.output_dict.get(f"{KEY_SD_DEFL_LIVE_RAW}.G{_gi}")
         _t = bridge.output_dict.get(f"{KEY_SD_DEFL_TOTAL_RAW}.G{_gi}")
         if _l is not None:
-            _live_mm  = max(_live_mm, float(_l))  if _live_mm  is not None else float(_l)
+            _live_mm = max(_live_mm, float(_l)) if _live_mm is not None else float(_l)
         if _t is not None:
-            _total_mm = max(_total_mm, float(_t)) if _total_mm is not None else float(_t)
+            _net = float(bridge.output_dict.get(f"{KEY_SD_DEFL_TOTAL}.G{_gi}", _t))
+            _cam = float(bridge.output_dict.get(f"{KEY_SD_APPLIED_CAMBER}.G{_gi}", 0.0))
+            if _gov is None or _net > _gov[0]:
+                _gov = (_net, float(_t), _cam)
 
-    _live_str        = f"{_live_mm:.3f} mm"  if _live_mm  is not None else "---"
-    _total_str       = f"{_total_mm:.3f} mm" if _total_mm is not None else "---"
+    _fmt_mm          = lambda v: f"{v:.3f} mm" if v is not None else "---"
+    _net_mm, _raw_mm, _camber_mm = _gov if _gov is not None else (None, None, None)
+    _live_str        = _fmt_mm(_live_mm)
     _allow_live_str  = f"L/800 = {_allow_live_mm:.1f} mm"
     _allow_total_str = f"L/600 = {_allow_total_mm:.1f} mm"
-    _live_status     = ("PASS" if _live_mm  <= _allow_live_mm  else r"\textcolor{red}{FAIL}") if _live_mm  is not None else "---"
-    _total_status    = ("PASS" if _total_mm <= _allow_total_mm else r"\textcolor{red}{FAIL}") if _total_mm is not None else "---"
+    _live_status     = ("PASS" if _live_mm <= _allow_live_mm else r"\textcolor{red}{FAIL}") if _live_mm is not None else "---"
+    _total_status    = ("PASS" if _net_mm <= _allow_total_mm else r"\textcolor{red}{FAIL}") if _net_mm is not None else "---"
     defl_rows = [
         [r"Deflection due to Live Load, $\delta_{LL}$", _live_str],
         [r"Allowable Live Load Deflection ($\Delta_{allow}$)", _allow_live_str],
         ["Live Load Deflection Check Status", _live_status],
-        [r"Deflection due to Total Load, $\delta_{total}$", _total_str],
+        [r"Deflection due to Total Load before camber (DL + LL)", _fmt_mm(_raw_mm)],
+        ["Camber applied (DL deflection by default)", _fmt_mm(_camber_mm)],
+        [r"Net Total Deflection after camber, $\delta_{total}$", _fmt_mm(_net_mm)],
         [r"Allowable Total Deflection ($\Delta_{allow}$)", _allow_total_str],
         ["Total Load Deflection Check Status", _total_status],
     ]

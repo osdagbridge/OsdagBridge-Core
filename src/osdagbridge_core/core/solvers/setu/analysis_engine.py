@@ -76,8 +76,13 @@ def report_forces(forces):
                        C.KEY_WL_LONGITUDINAL_WIND_FORCE: round(wind_kn["longitudinal"], 3),
                        C.KEY_WL_VERTICAL_WIND_FORCE: round(wind_kn["vertical"], 3)})
     if "seismic_kn" in forces:
-        report.update({C.KEY_SL_FORCE_LONGITUDINAL: round(forces["seismic_kn"]["longitudinal"], 3),
-                       C.KEY_SL_FORCE_TRANSVERSE: round(forces["seismic_kn"]["transverse"], 3)})
+        seismic_kn = forces["seismic_kn"]
+        report.update({C.KEY_SL_FORCE_LONGITUDINAL: round(seismic_kn["longitudinal"], 3),
+                       C.KEY_SL_FORCE_TRANSVERSE: round(seismic_kn["transverse"], 3),
+                       C.KEY_SL_DEAD_LOAD_WEIGHT: round(seismic_kn["dead_weight"], 3),
+                       C.KEY_SL_LIVE_LOAD_WEIGHT: round(seismic_kn["live_weight"], 3)})
+        if "vertical" in seismic_kn:
+            report[C.KEY_SL_FORCE_VERTICAL] = round(seismic_kn["vertical"], 3)
     return report
 
 

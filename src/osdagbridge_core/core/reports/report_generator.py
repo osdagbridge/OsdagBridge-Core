@@ -145,6 +145,7 @@ def preamble(project_name, job_number, report_date, report_version='Rev 0'):
     rv = _tex(report_version)
     return r"""
 \documentclass[12pt,a4paper]{report}
+\DeclareUnicodeCharacter{209B}{\ensuremath{_{s}}}% subscript s in UI labels, e.g. "As,min"
 
 % Packages
 \usepackage[a4paper, margin=1in]{geometry}
