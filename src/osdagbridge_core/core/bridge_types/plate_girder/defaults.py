@@ -648,11 +648,27 @@ def _on_no_of_girders_changed(working_input_dict: dict) -> None:
         del working_input_dict[k]
 
     # --- Girder selector key + default segment table: only a .G{n} suffix ---
+    # The table persists in input_dict across design/unlock cycles, so it must
+    # also be re-fitted when the span changes; otherwise the 3D girders keep the
+    # old length while deck/barrier/bracing follow the new KEY_SPAN.
     for girder_idx in range(1, count + 1):
         seg_table_key = f"{KEY_MP_GD_SEGMENT_TABLE}.G{girder_idx}"
-        if seg_table_key not in working_input_dict:
+        seg_table = working_input_dict.get(seg_table_key)
+        if not seg_table:
             working_input_dict[seg_table_key] = [
                 {"id": f"G{girder_idx}M1", "start": 0.0, "end": span}
+            ]
+            continue
+        old_span = float(seg_table[-1].get("end") or 0.0)
+        if old_span > 0 and abs(old_span - span) > 1e-9:
+            # Scale boundaries proportionally so member IDs (and their
+            # per-member keys) stay valid; pin the last end exactly to span.
+            ratio = span / old_span
+            working_input_dict[seg_table_key] = [
+                {**seg,
+                 "start": float(seg["start"]) * ratio,
+                 "end": span if i == len(seg_table) - 1 else float(seg["end"]) * ratio}
+                for i, seg in enumerate(seg_table)
             ]
 
     # --- Per-girder/member section-input defaults: <base_key>.G{n}.M{m} ---
