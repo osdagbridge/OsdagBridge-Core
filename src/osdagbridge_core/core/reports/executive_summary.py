@@ -162,6 +162,9 @@ def executive_summary(input_dict, output_dict, fig_paths) -> str:
                 if girder_max_ur is None or dcr > girder_max_ur:
                     girder_max_ur = dcr
 
+    # Girder-only failure flag, captured before deck/bracing failures are appended below.
+    girder_failed = bool(failing)
+
     if not per_girder:
         overall_design_status = ""
     elif failing:
@@ -288,7 +291,7 @@ def executive_summary(input_dict, output_dict, fig_paths) -> str:
         widths=[5.5, 8.5], align=["L", "L"], escape=False)
 
     outcome_rows = [
-        _outcome_cells("Girder Design", gov_name, girder_max_ur, bool(failing)) if per_girder
+        _outcome_cells("Girder Design", gov_name, girder_max_ur, girder_failed) if per_girder
             else _outcome_cells("Girder Design", "", None, False),
         _outcome_cells("Cross Bracing Design", _cb_check, _cb_ur, _cb_ur is not None and _cb_ur > 1.0),
         _outcome_cells("End Diaphragm Design", _ed_check, _ed_ur, _ed_ur is not None and _ed_ur > 1.0),
