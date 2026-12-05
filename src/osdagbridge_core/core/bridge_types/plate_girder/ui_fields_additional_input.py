@@ -2397,6 +2397,12 @@ CROSS_BRACING_DETAILS_SCHEMA = {
                     "type":      TYPE_TEXTBOX,
                     "read_only": True,
                 }]},
+                {"fields": [{
+                    "id":       KEY_MP_CB_APPLY_ALL,
+                    "type":     TYPE_BUTTON,
+                    "text":     "Apply changes to all girders",
+                    "on_click": "_on_cb_apply_all_clicked",
+                }]},
             ],
         },
 
@@ -2579,6 +2585,12 @@ END_DIAPHRAGM_DETAILS_SCHEMA = {
                     "label": "Member ID:",
                     "type": TYPE_TEXTBOX,
                     "read_only": True,
+                }]},
+                {"fields": [{
+                    "id":       KEY_MP_ED_APPLY_ALL,
+                    "type":     TYPE_BUTTON,
+                    "text":     "Apply changes to all girders",
+                    "on_click": "_on_ed_apply_all_clicked",
                 }]},
             ],
         },

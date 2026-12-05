@@ -684,6 +684,7 @@ KEY_MP_ED_BOTTOM_FLANGE_THICKNESS_ROW     = "member_properties.end_diaphragm_det
 
 KEY_MP_ED_SELECT_GIRDERS              = "member_properties.end_diaphragm_details.select_girders"
 KEY_MP_ED_MEMBER_ID                   = "member_properties.end_diaphragm_details.member_id"
+KEY_MP_ED_APPLY_ALL                   = "member_properties.end_diaphragm_details.apply_all"
 KEY_MP_ED_TYPE                        = "member_properties.end_diaphragm_details.type"
 KEY_MP_ED_BRACING_TYPE                = "member_properties.end_diaphragm_details.bracing_type"
 KEY_MP_ED_BRACING_SECTION             = "member_properties.end_diaphragm_details.bracing_section"
@@ -734,6 +735,7 @@ KEY_MP_CB_TAB                         = "member_properties.cross_bracing_details
 KEY_MP_CB_SELECT_GIRDERS              = "member_properties.cross_bracing_details.select_girders"
 KEY_MP_CB_NO_OF_CROSS_BRACINGS        = "member_properties.cross_bracing_details.no_of_cross_bracings"
 KEY_MP_CB_MEMBER_ID                   = "member_properties.cross_bracing_details.member_id"
+KEY_MP_CB_APPLY_ALL                   = "member_properties.cross_bracing_details.apply_all"
 KEY_MP_CB_TYPE                        = "member_properties.cross_bracing_details.type"
 KEY_MP_CB_BRACING_CONNECTION          = "member_properties.cross_bracing_details.bracing_connection"
 KEY_MP_CB_BRACING_SECTION_TYPE        = "member_properties.cross_bracing_details.bracing_section_type"
