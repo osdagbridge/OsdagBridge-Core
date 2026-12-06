@@ -59,7 +59,7 @@ dependencies = [
   "plotly",
   "PyYAML",
   "click",
-  "setu @ git+https://github.com/nishikantmandal007/setu.git@main",
+  "opensees-analyzer==1.0.0",  # vendor/opensees_analyzer-1.0.0.tar.gz: pip install --find-links vendor
   "osdag-core @ git+https://github.com/osdag-admin/osdag-core.git@main",
 ]
 

@@ -534,11 +534,9 @@ class BridgeConfig:
                 "Run deck layout setup before calling from_plate_girder_bridge()."
             )
         carriageway = deck.carriageway_width
-        n_girders = geom.n_l
+        # geom.n_l counts the deck-edge lines too; the analyzer reports the main girders.
+        n_girders = bridge._girder_count()
         edge_dist = geom.edge_dist
-        # geom.n_l counts the deck-edge lines too; setu runs report the main girders (bridge._girder_count()).
-        if bridge.input_dict.get(KEY_ANALYSIS_ENGINE) == ENGINE_SETU:
-            n_girders = bridge._girder_count()
 
         # Cross-bracing spacing drives the lateral unbraced length for LTB.
         cb_spacing = float(_cbv(inp, KEY_MP_CB_SPACING) or
@@ -760,7 +758,7 @@ class DemandEnvelope:
     Vr_kN: float = 0.0                                    # Cl.606.4.2 — LL shear range (Vmax_LL - Vmin_LL)
     M_girder_sw_kNm: float = 0.0                          # Construction stage 1: girder self-weight only (bare steel)
     # M_sls_kNm split by the section that carries it on an unpropped deck: {"steel", "long_term", "short_term"} (kN·m).
-    # Used for either engine when the analysis supplies the split (setu does; ospgrillage's dead/live cases are not split by
+    # Used when the analysis supplies the split (the analyzer does; ospgrillage's dead/live cases are not split by
     # stage yet); None keeps the whole moment on the short-term composite section, as before.
     M_sls_stages_kNm: Optional[dict] = None
     # LC type — governs which checks are applicable (see DCREngine._*_TYPES sets).

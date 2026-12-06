@@ -16,7 +16,7 @@ from osdagbridge_core.core.utils.codes.keyfile import (
     KEY_RIGID_CRASH_BARRIER_TYPE,
 )
 from osdagbridge_core.core.utils.common import (
-    KEY_MODULE_PLATE_GIRDER, KEY_MODULE, KEY_ANALYSIS_ENGINE, ENGINE_SETU,
+    KEY_MODULE_PLATE_GIRDER, KEY_MODULE,
     KEY_MATERIAL_GIRDER_FY,
     DEFAULT_GIRDER_SPACING,
     VALUES_FOOTPATH,
@@ -156,7 +156,6 @@ concrete_properties = connectdb("Concrete_Grade_Properties")
 
 # This is default initial dictionary
 BASIC_INPUT_DICT = {
-    KEY_ANALYSIS_ENGINE: ENGINE_SETU,
 
     # Input Dock Defaults
     KEY_MODULE: KEY_MODULE_PLATE_GIRDER,
@@ -330,7 +329,7 @@ def _update_loading_tab_defaults(input_dict: dict) -> None:
     _update(KEY_LL_CONGESTION,              False)
     _update(KEY_LL_CROWD_LOAD,              False)
     _update(KEY_LL_IRC_CLASS_FATIGUE,       True)
-    # Class SV takes no braking load (IRC:6-2017 cl. 204.5.4): off by default for both engines
+    # Class SV takes no braking load (IRC:6-2017 cl. 204.5.4): off by default
     _update(KEY_BL_IRC_CLASS_SV,            False)
     _update(KEY_LL_CUSTOM_VEHICLES,         [])
     _update(KEY_LL_ECCENTRICITY,            "1.2")
@@ -351,7 +350,7 @@ def _update_loading_tab_defaults(input_dict: dict) -> None:
     # ── Wind Load ──────────────────────────────────────────────────────────
     _update(KEY_WL_AVG_EXPOSED_HEIGHT,      "10")
     _update(KEY_WL_TERRAIN_TYPE,            "Plain Terrain")
-    # Amendment 10 wind (setu): site inputs the engineer must set; these placeholders are stated in the report
+    # Amendment 10 wind (the analyzer): site inputs the engineer must set; these placeholders are stated in the report
     _update(KEY_WL_TERRAIN_CATEGORY,        "TC 2")
     _update(KEY_WL_RETURN_PERIOD,           "100")
     _update(KEY_WL_ROAD_LEVEL,              "10")
