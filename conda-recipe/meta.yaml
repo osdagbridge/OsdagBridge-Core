@@ -10,7 +10,9 @@ source:
 
 build:
   number: 0
-  script: {{ PYTHON }} -m pip install . --no-deps --ignore-installed -vv
+  script:
+    - {{ PYTHON }} -m pip install vendor/opensees_analyzer-1.0.0.tar.gz --no-deps --ignore-installed -vv
+    - {{ PYTHON }} -m pip install . --no-deps --ignore-installed -vv
   entry_points:
     - osdagbridge-cli=osdagbridge_core.cli.__main__:main
 
@@ -37,7 +39,8 @@ requirements:
     - xarray
     - ifcopenshell
     - plotly
-    - setu
+    - numba >=0.68.1
+    - openseespy >=3.7.0.3,<3.9
 
 test:
   imports:
@@ -45,6 +48,7 @@ test:
     - osdagbridge_core.core
     - osdagbridge_core.cli
     - ospgrillage
+    - opensees_analyzer
 
 about:
   home: https://github.com/osdagbridge/OsdagBridge-Core

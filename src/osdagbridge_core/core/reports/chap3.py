@@ -99,15 +99,15 @@ def _wc_load(input_dict):
             f"{t_mm:g} mm $\\times$ {rho:g} kN/m$^3$)")
 
 def _analysis_notes(output_dict):
-    """What the setu engine assumed or did not follow, stated in the report; empty for ospgrillage."""
-    notes = (output_dict or {}).get("setu_simplifications")
+    """What OpenSees Analyzer assumed or did not follow, stated in the report."""
+    notes = (output_dict or {}).get("analysis_simplifications")
     if notes is None:
         return ""
     items = [
         "Wind site defaults (terrain category 2, 100-year return period, road level 10 m, pier height 10 m, k3 = 1.0, k4 = 1.0, cross slope 0 deg) and construction load defaults (shuttering 0 kN/m2, construction live load 0 kN/m2) are placeholders that the engineer must set for the site.",
         *(f"{note}." for note in notes),
     ]
-    return "\n\\vspace{1em}\n\\noindent\\textbf{Analysis notes (setu engine)}\n\\begin{itemize}\n" + "\n".join(f"\\item {item}" for item in items) + "\n\\end{itemize}\n"
+    return "\n\\vspace{1em}\n\\noindent\\textbf{Analysis notes (OpenSees Analyzer)}\n\\begin{itemize}\n" + "\n".join(f"\\item {item}" for item in items) + "\n\\end{itemize}\n"
 
 
 def ch3_loads(input_dict, output_dict=None):
@@ -302,7 +302,7 @@ def ch3_loads(input_dict, output_dict=None):
         ])
 
     # Vz / Pz — prefer stored computed values; fall back to IRC6 Table 12
-    # the engine's own values first (setu: IRC 6 cl. 209 as amended by Amendment 10), then the dialog's
+    # the engine's own values first (OpenSees Analyzer: IRC 6 cl. 209 as amended by Amendment 10), then the dialog's
     vz_val = output_dict.get(KEY_WL_HOURLY_MEAN_WIND) or input_dict.get(KEY_WL_HOURLY_MEAN_WIND)
     pz_val = output_dict.get(KEY_WL_HOURLY_WIND_PRESSURE) or input_dict.get(KEY_WL_HOURLY_WIND_PRESSURE)
     if not vz_val or not pz_val:

@@ -14,12 +14,9 @@ GPa = kilo * MPa
 kPa = kilo * Pa
 g = 9.81
 
-KEY_ANALYSIS_ENGINE = "analysis.engine"
-ENGINE_SETU = "setu"
-ENGINE_OSPGRILLAGE = "ospgrillage"
-# setu mesh: (element length along the span, at the bearings, length of the bearing zone, element size across the deck), metres.
-# Numerical choices, not IRC values. Along the span 0.25 / 0.5 / 1.0 m; the bearing and across sizes are setu's measured fine,
-# standard and fast ones (setu docs/accuracy.md), so each level is at least as fine as the setu preset it replaces.
+# Analyzer mesh: (element length along the span, at the bearings, length of the bearing zone, element size across the deck), metres.
+# Numerical choices, not IRC values. Along the span 0.25 / 0.5 / 1.0 m; the bearing and across sizes are the analyzer's measured fine,
+# standard and fast ones (the analyzer docs/accuracy.md), so each level is at least as fine as the analyzer preset it replaces.
 KEY_ANALYSIS_MESH = "analysis.mesh"
 MESH_PRESETS = {
     "Fine": (0.25, 0.05, 1.5, 0.10),
@@ -827,11 +824,11 @@ KEY_BL_IRC_70R_TRACKED    = "bl_irc_70r_tracked"
 KEY_BL_IRC_CLASS_SV       = "bl_irc_class_sv"
 KEY_BL_IRC_CLASS_FATIGUE  = "bl_irc_class_fatigue"
 
-# setu always searches the first family (IRC:6-2017 with Amendment 10: Class A, 70R wheeled and tracked, and Fig. 1 note 3's 70R single
+# The analyzer always searches the first family (IRC:6-2017 with Amendment 10: Class A, 70R wheeled and tracked, and Fig. 1 note 3's 70R single
 # axle and bogie, which has no checkbox) and leaves out the second: Class SV takes no braking (cl. 204.5.4). Class SV itself is a choice
 # the road category governs (cl. 201.1), checked in unsupported_inputs.
-SETU_REQUIRED_VEHICLES = (KEY_LL_IRC_CLASS_A, KEY_LL_IRC_70R_WHEELED, KEY_LL_IRC_70R_TRACKED)
-SETU_UNSUPPORTED_VEHICLES = (KEY_BL_IRC_CLASS_SV,)
+ANALYZER_REQUIRED_VEHICLES = (KEY_LL_IRC_CLASS_A, KEY_LL_IRC_70R_WHEELED, KEY_LL_IRC_70R_TRACKED)
+ANALYZER_UNSUPPORTED_VEHICLES = (KEY_BL_IRC_CLASS_SV,)
 
 # Site conditions for the live load (IRC:6-2017 with Amendment 10)
 KEY_LL_ROAD_CATEGORY = "loading.live_load.road_category"  # cl. 201.1: Class SV for all new bridges except rural, district and village roads
@@ -923,7 +920,7 @@ KEY_WL_WIND_LL_ECC              = "loading.wind_load.wind_ll_ecc"
 KEY_WL_WIND_LL_ECC_MODE         = "loading.wind_load.wind_ll_ecc.mode"
 KEY_WL_WIND_LL_ECC_VALUE        = "loading.wind_load.wind_ll_ecc.value"
 
-# IRC:6 cl. 209 as replaced by Amendment 10, read by the setu engine
+# IRC:6 cl. 209 as replaced by Amendment 10, read by the analyzer engine
 KEY_WL_TERRAIN_CATEGORY = "loading.wind_load.amendment_10.terrain_category"  # Table 2
 TERRAIN_CATEGORIES = ("TC 1", "TC 2", "TC 3", "TC 4")
 KEY_WL_RETURN_PERIOD = "loading.wind_load.amendment_10.return_period"  # Table 1, years

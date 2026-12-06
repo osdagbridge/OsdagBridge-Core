@@ -11,9 +11,6 @@ from osdagbridge_core.core.utils.common import (
     KEY_TS_DECK_THICKNESS,
     KEY_TS_GIRDER_SPACING,
     KEY_TS_NO_OF_GIRDERS,
-    KEY_ANALYSIS_ENGINE,
-    ENGINE_SETU,
-    ENGINE_OSPGRILLAGE,
 )
 
 
@@ -131,8 +128,6 @@ def executive_summary(input_dict, output_dict, fig_paths) -> str:
     deck_results   = output_dict.get("deck_design_results", {}) or {}
     cb_results     = output_dict.get("crossbracing_design_results", {}) or {}
     ed_results     = output_dict.get("end_diaphragm_design_results", {}) or {}
-
-    _engine_name = "OSPGrillage" if str(input_dict.get(KEY_ANALYSIS_ENGINE, ENGINE_SETU)) == ENGINE_OSPGRILLAGE else "setu"
 
     # Overall Design Status: girder checks only; Pass if every check passes,
     # otherwise Fail with the names of the failing checks. Each check carries a
@@ -336,7 +331,7 @@ This section provides a concise summary of the bridge design, key inputs, govern
 
 \begin{itemize}
 \item Additional inputs not provided by the user were assumed by software per IRC/IS code defaults or practical consideration.
-\item Grillage analysis was performed using """ + _engine_name + r""" assuming simply supported I-girders.
+\item Grillage analysis was performed using OpenSees Analyzer assuming simply supported I-girders.
 \item Substructure and foundation design are not included in this report.
 \item Splice connections and bearings are not designed in this version.
 \end{itemize}

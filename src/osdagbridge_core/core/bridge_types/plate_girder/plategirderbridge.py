@@ -37,7 +37,7 @@ from .plot_generator import (
 )
 from osdagbridge_core.core.utils.codes.irc6_2017 import IRC6_2017
 from osdagbridge_core.core.utils.common import (
-    KEY_STRUCTURE_TYPE, KEY_ANALYSIS_ENGINE, ENGINE_SETU,
+    KEY_STRUCTURE_TYPE,
     KEY_PROJECT_LOCATION,
     KEY_WL_BASIC_WIND_SPEED,
     KEY_WL_AVG_EXPOSED_HEIGHT,
@@ -442,8 +442,7 @@ class PlateGirderBridge:
         self.input_dict = self._normalize_input_dict(input_dict)
         # IRC:6-2017 Cl.201.1 / Table 6: Class A is always considered.
         self.input_dict[KEY_LL_IRC_CLASS_A] = True
-        self.input_dict.setdefault(KEY_ANALYSIS_ENGINE, ENGINE_SETU)  # .osi files saved before the engine choice
-        # Class SV takes no braking load (IRC:6-2017 cl. 204.5.4): disabled for both engines, even when an .osi has it ticked
+        # Class SV takes no braking load (IRC:6-2017 cl. 204.5.4): disabled even when an .osi has it ticked
         if self.input_dict.get(KEY_BL_IRC_CLASS_SV):
             bridge_logger.warning("Braking load for Class SV is not applied (IRC:6-2017 cl. 204.5.4); it has been switched off")
         self.input_dict[KEY_BL_IRC_CLASS_SV] = False
@@ -848,36 +847,9 @@ class PlateGirderBridge:
             # Stage 2: Bridge Layout Solving
             self._run_stage("2", self._solve_bridge_layout)
             
-            from osdagbridge_core.utils.common import KEY_ANALYSIS_ENGINE, ENGINE_SETU
-            if self.input_dict[KEY_ANALYSIS_ENGINE] == ENGINE_SETU:
-                from osdagbridge_core.solvers.setu.analysis_engine import run_analysis
-                self._run_stage("4G", run_analysis, self)
-            else:
-                # Stage 3: Grillage Setup
-                self._run_stage("3", self._stage_grillage_setup)
-            
-                # Stage 4A: Dead Load Application
-                self._run_stage("4A", self.add_dead_loads)
-            
-                # Stage 4B: Live Load Application
-                self._run_stage("4B", self.add_live_loads)
-            
-                # Stage 4C: Wind Load Application
-                self._run_stage("4C", self.add_wind_loads)
-            
-                # Stage 4D: Temperature Load Application
-                self._run_stage("4D", self.add_temperature_load)
-            
-                # Stage 4E: Seismic Load Application
-                self._run_stage("4E", self.add_seismic_loads)
-            
-                # Stage 4F: Load Combination Envelope
-                self._run_stage("4F", self._stage_load_combinations)
-            
-                # Stage 4G: Structural Analysis
-                dataset = self._run_stage("4G", self._reanalyze_with_dedup)
-                dataset = self.create_envelope_load_case(dataset)
-                dataset = self._drop_moving_increment_cases(dataset)
+            # Stage 4G: OpenSees Analyzer builds, loads and solves the model
+            from osdagbridge_core.solvers.opensees_analyzer.analysis_engine import run_analysis
+            self._run_stage("4G", run_analysis, self)
 
             # Drop the raw ospgrillage per-load-case records as soon as the
             # deduplicated dataset is cached: everything downstream (design checks,
@@ -2750,14 +2722,8 @@ class PlateGirderBridge:
         # Forces, displacements, load-case names and girders all come from
         # self.result_data (built just before stage 5), so no result handler is
         # needed here — run_design_check reads that dict directly.
-        if self.input_dict[KEY_ANALYSIS_ENGINE] == ENGINE_SETU:
-            model = self.grillage_model
-            _, engine, design_results = run_design_check(self, model.per_girder_demands, model.per_girder_per_lc, model.deflections_cache)
-        else:
-            _, engine, design_results = run_design_check(
-                plate_girder_bridge=self,
-                print_report=True,
-            )
+        model = self.grillage_model
+        _, engine, design_results = run_design_check(self, model.per_girder_demands, model.per_girder_per_lc, model.deflections_cache)
         self._dcr_engine = engine
         bridge_logger.check_cancel()
         self.design_results = design_results
@@ -2771,12 +2737,10 @@ class PlateGirderBridge:
         bridge_logger.girder_verdict(self.output_dict)
 
     def cross_bracing_forces(self):
-        """The cross-bracing force reader for this bridge's analysis engine: setu's member forces or the grillage's panel shears."""
-        from osdagbridge_core.bridge_types.plate_girder.crossbracingforces import CrossBracingForces
+        """The cross-bracing force reader: OpenSees Analyzer's brace member forces."""
+        from osdagbridge_core.solvers.opensees_analyzer.bracing_forces import AnalyzerCrossBracingForces
 
-        if self.input_dict[KEY_ANALYSIS_ENGINE] == ENGINE_SETU:
-            from osdagbridge_core.solvers.setu.bracing_forces import SetuCrossBracingForces as CrossBracingForces
-        return CrossBracingForces(bridge=self)
+        return AnalyzerCrossBracingForces(bridge=self)
 
     def _design_cross_bracing_members(self) -> dict:
         """
@@ -2798,11 +2762,9 @@ class PlateGirderBridge:
         -------
         dict — nested by pair → member → force_type → Osdag result.
         """
-        from osdagbridge_core.core.bridge_types.plate_girder.crossbracingforces import EndDiaphragmForces
+        from osdagbridge_core.solvers.opensees_analyzer.bracing_forces import AnalyzerEndDiaphragmForces
 
-        if self.input_dict[KEY_ANALYSIS_ENGINE] == ENGINE_SETU:
-            from osdagbridge_core.solvers.setu.bracing_forces import SetuEndDiaphragmForces as EndDiaphragmForces
-        ed_forces = EndDiaphragmForces(bridge=self, pair_to_elements={})
+        ed_forces = AnalyzerEndDiaphragmForces(bridge=self, pair_to_elements={})
         return ed_forces.design()
 
     def design_deck_slab(self) -> dict:
@@ -3538,7 +3500,7 @@ class PlateGirderBridge:
             g_data = per_girder.get(g_name, {})
             per_lc = g_data.get("per_lc", {})
             lc_demand = per_lc.get(load_case)
-            # setu's plots name their load states differently from its combinations.
+            # The analyzer's plots name their load states differently from its combinations.
             if not lc_demand and hasattr(self.grillage_model, "case_demand"):
                 lc_demand = self.grillage_model.case_demand(g_name, load_case)
             if not lc_demand:
