@@ -1565,6 +1565,10 @@ VALUES_ED_WARPING_RESTRAINT = [
 ED_GROUP_CROSS_BRACING = "crossbracing"
 ED_GROUP_ROLLED_BEAM = "rolled_beam"
 ED_GROUP_WELDED_BEAM = "welded_beam"
+
+MEMBER_TYPE_CROSS_BRACING = "crossbracing"
+MEMBER_TYPE_ROLLED_BEAM = "rolled_beam"
+MEMBER_TYPE_WELDED_BEAM = "welded_beam"
 VALUES_WEARING_COAT_MATERIAL = ["Concrete", "Bituminous", "Custom"]
 VALUES_RAILING_TYPE = ["IRC 5 - RCC Railing", "IRC 5 - Steel Railing", "Custom"]
 VALUES_CUSTOM_AXLE_TYPE = ["Single", "Bogie"]

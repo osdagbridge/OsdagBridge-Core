@@ -204,8 +204,11 @@ from osdagbridge_core.core.utils.common import (
     ED_TYPE_CROSS_BRACING,
     ED_TYPE_ROLLED_BEAM,
     ED_TYPE_WELDED_BEAM,
+    MEMBER_TYPE_ROLLED_BEAM,
+    MEMBER_TYPE_WELDED_BEAM,
     get_ed_rolled_section_properties,
 )
+
 
 _DB_PATH = Path(__file__).resolve().parents[2] / "data" / "ResourceFiles" / "Intg_osdag.sqlite"
 
@@ -1391,6 +1394,7 @@ class EndDiaphragmForces:
                 or "Cross Bracing"
             )
             bridge.output_dict[make_pair_key(KEY_MP_ED_TYPE, pair_id)] = ed_type
+            pair_designs.setdefault(pair, {})["ed_type"] = ed_type
 
             # -- CASE A: CROSS BRACING DIAPHRAGM --
             if ed_type == "Cross Bracing":
@@ -1655,16 +1659,61 @@ class EndDiaphragmForces:
                     d["Member.Material"] = str(mat_grade).strip()
 
                 res = run_calculation(d, quiet=True)
-                pair_designs.setdefault(pair, {})["rolled_beam"] = res
+                pair_designs.setdefault(pair, {})[MEMBER_TYPE_ROLLED_BEAM] = res
+                pair_designs[pair].setdefault("ed_designs", {})[MEMBER_TYPE_ROLLED_BEAM] = res
+                pair_designs[pair]["ed_type"] = ed_type
 
             # -- CASE C: WELDED BEAM DIAPHRAGM --
-            elif ed_type == "Welded Beam":
-                depth = float(bridge.input_dict.get(f"{KEY_MP_ED_TOTAL_DEPTH}{member_suffix}") or 0.0)
-                web_t = float(bridge.input_dict.get(f"{KEY_MP_ED_WEB_THICKNESS}{member_suffix}") or 0.0)
-                top_w = float(bridge.input_dict.get(f"{KEY_MP_ED_TOP_FLANGE_WIDTH}{member_suffix}") or 0.0)
-                bot_w = float(bridge.input_dict.get(f"{KEY_MP_ED_BOTTOM_FLANGE_WIDTH}{member_suffix}") or 0.0)
-                top_t = float(bridge.input_dict.get(f"{KEY_MP_ED_TOP_FLANGE_THICKNESS}{member_suffix}") or 0.0)
-                bot_t = float(bridge.input_dict.get(f"{KEY_MP_ED_BOTTOM_FLANGE_THICKNESS}{member_suffix}") or 0.0)
+            elif ed_type == ED_TYPE_WELDED_BEAM:
+                def _get_dim(key: str) -> float:
+                    val = bridge.input_dict.get(f"{key}{member_suffix}")
+                    if val in (None, ""):
+                        val = bridge.input_dict.get(key)
+                    try:
+                        return float(val) if val not in (None, "") else 0.0
+                    except (ValueError, TypeError):
+                        return 0.0
+
+                depth = _get_dim(KEY_MP_ED_TOTAL_DEPTH)
+                web_t = _get_dim(KEY_MP_ED_WEB_THICKNESS)
+                top_w = _get_dim(KEY_MP_ED_TOP_FLANGE_WIDTH)
+                bot_w = _get_dim(KEY_MP_ED_BOTTOM_FLANGE_WIDTH)
+                top_t = _get_dim(KEY_MP_ED_TOP_FLANGE_THICKNESS)
+                bot_t = _get_dim(KEY_MP_ED_BOTTOM_FLANGE_THICKNESS)
+
+                symmetry = bridge.input_dict.get(f"{KEY_MP_ED_SYMMETRY}{member_suffix}")
+                if symmetry in (None, ""):
+                    symmetry = bridge.input_dict.get(KEY_MP_ED_SYMMETRY)
+                is_symmetric = (not symmetry) or ("Symmetric" in str(symmetry) and "Unsymmetric" not in str(symmetry))
+                if is_symmetric or (bot_w == 0.0 and bot_t == 0.0):
+                    bot_w = top_w
+                    bot_t = top_t
+
+                # Run Simply Supported Welded Beam (Flexure) demand resolution
+                pair_forces = self.get_pair_forces(pair, 1.0)
+                if not any(v is not None for k, v in pair_forces.items() if k.endswith("_kN")):
+                    cb = CrossBracingForces(bridge=bridge)
+                    cb_forces = cb.get_design_forces_dict()
+                    fallback_pair_forces = (cb_forces.get("pairs") or {}).get(pair)
+                    if fallback_pair_forces:
+                        pair_forces = fallback_pair_forces
+
+                if not any(v is not None for k, v in pair_forces.items() if k.endswith("_kN")):
+                    raise ValueError(f"No forces found for End Diaphragm pair '{pair}'")
+
+                diag_c_raw = pair_forces.get("diag_compression_kN")
+                diag_t_raw = pair_forces.get("diag_tension_kN")
+                if diag_c_raw is None and diag_t_raw is None:
+                    raise ValueError(f"Missing diagonal forces for End Diaphragm pair '{pair}'")
+                diag_c = abs(float(diag_c_raw)) if diag_c_raw is not None else 0.0
+                diag_t = abs(float(diag_t_raw)) if diag_t_raw is not None else 0.0
+                shear_kn = max(diag_c, diag_t)
+                moment_knm = shear_kn * s / 4.0
+
+                forces_dict.setdefault("pairs", {})[pair] = {
+                    "ed_shear_kN": shear_kn,
+                    "ed_moment_kNm": moment_knm,
+                }
 
                 if depth > 0:
                     h_w = depth - top_t - bot_t
@@ -1718,6 +1767,88 @@ class EndDiaphragmForces:
                     bridge.output_dict[make_pair_key(KEY_TD_ED_PROP_ZUZ, pair_id)] = z_pz / 1000.0
                     bridge.output_dict[make_pair_key(KEY_TD_ED_PROP_ZUV, pair_id)] = z_py / 1000.0
 
+                    bridge.output_dict[make_pair_key(KEY_MP_ED_TOTAL_DEPTH, pair_id)] = depth
+                    bridge.output_dict[make_pair_key(KEY_MP_ED_WEB_THICKNESS, pair_id)] = web_t
+                    bridge.output_dict[make_pair_key(KEY_MP_ED_TOP_FLANGE_WIDTH, pair_id)] = top_w
+                    bridge.output_dict[make_pair_key(KEY_MP_ED_TOP_FLANGE_THICKNESS, pair_id)] = top_t
+                    bridge.output_dict[make_pair_key(KEY_MP_ED_BOTTOM_FLANGE_WIDTH, pair_id)] = bot_w
+                    bridge.output_dict[make_pair_key(KEY_MP_ED_BOTTOM_FLANGE_THICKNESS, pair_id)] = bot_t
+
+                    desig_name = f"Welded {int(round(depth))}x{int(round(top_w))}x{int(round(web_t))}"
+                    bridge.output_dict[make_pair_key(KEY_MP_ED_IS_SECTION, pair_id)] = desig_name
+
+                    # IS 800:2007 Capacity Checks
+                    gamma_m0 = 1.10
+                    mat_grade = (
+                        bridge.input_dict.get(f"{KEY_TD_ED_SECTION_INPUTS_MATERIAL_GRADE}{member_suffix}")
+                        or bridge.input_dict.get(KEY_TD_ED_SECTION_INPUTS_MATERIAL_GRADE)
+                        or bridge.input_dict.get(KEY_SD_GRADE_OF_MATERIAL)
+                    )
+                    fy = 250.0
+                    m_grade = re.search(r"E\s*(\d+)", str(mat_grade or ""))
+                    if m_grade:
+                        try:
+                            fy = float(m_grade.group(1))
+                        except ValueError:
+                            fy = 250.0
+
+                    epsilon = math.sqrt(250.0 / fy)
+                    b_outstand_top = max(0.0, (top_w - web_t) / 2.0)
+                    b_outstand_bot = max(0.0, (bot_w - web_t) / 2.0)
+                    flange_ratio_top = b_outstand_top / max(top_t, 1e-3)
+                    flange_ratio_bot = b_outstand_bot / max(bot_t, 1e-3)
+                    flange_ratio = max(flange_ratio_top, flange_ratio_bot)
+                    web_ratio = h_w / max(web_t, 1e-3)
+
+                    if flange_ratio <= 8.4 * epsilon and web_ratio <= 84.0 * epsilon:
+                        sec_class = "Plastic"
+                        beta_b = 1.0
+                    elif flange_ratio <= 9.4 * epsilon and web_ratio <= 105.0 * epsilon:
+                        sec_class = "Compact"
+                        beta_b = 1.0
+                    elif flange_ratio <= 13.6 * epsilon and web_ratio <= 126.0 * epsilon:
+                        sec_class = "Semi-compact"
+                        beta_b = z_z / max(z_pz, 1e-3)
+                    else:
+                        sec_class = "Slender"
+                        beta_b = z_z / max(z_pz, 1e-3)
+
+                    m_d_raw = (beta_b * z_pz * fy / gamma_m0) / 1e6
+                    m_d_limit = (1.2 * z_z * fy / gamma_m0) / 1e6
+                    moment_capacity_knm = min(m_d_raw, m_d_limit)
+
+                    a_v = max(0.0, h_w) * web_t
+                    shear_capacity_kn = (a_v * fy / (math.sqrt(3.0) * gamma_m0)) / 1e3
+
+                    if shear_kn > 0.6 * shear_capacity_kn and shear_capacity_kn > 0:
+                        ratio_v = shear_kn / shear_capacity_kn
+                        beta_shear = (2.0 * ratio_v - 1.0) ** 2
+                        m_fd = (top_w * top_t * (depth - top_t) * fy / gamma_m0) / 1e6
+                        m_dv = moment_capacity_knm - beta_shear * max(0.0, moment_capacity_knm - m_fd)
+                        moment_capacity_knm = max(0.0, min(moment_capacity_knm, m_dv))
+
+                    ur_m = moment_knm / max(moment_capacity_knm, 1e-3) if moment_capacity_knm > 0 else 999.0
+                    ur_v = shear_kn / max(shear_capacity_kn, 1e-3) if shear_capacity_kn > 0 else 999.0
+                    ur = max(ur_m, ur_v)
+                    design_status = bool(ur <= 1.0)
+
+                    lambda_val = round((s * 1000.0) / max(r_y, 1e-3), 1)
+                    res = {
+                        "Optimum.Designation": desig_name,
+                        "Designation": desig_name,
+                        "section_size.designation": desig_name,
+                        "Moment.Strength": round(moment_capacity_knm, 2),
+                        "Shear.Strength": round(shear_capacity_kn, 2),
+                        "Optimum.UR": round(ur, 3),
+                        "Optimum.SectionClassification": sec_class,
+                        "Member.Slenderness": lambda_val,
+                        "design_status": design_status,
+                        "Weld.Type": "Shop weld",
+                    }
+                    pair_designs.setdefault(pair, {})[MEMBER_TYPE_WELDED_BEAM] = res
+                    pair_designs[pair].setdefault("ed_designs", {})[MEMBER_TYPE_WELDED_BEAM] = res
+                    pair_designs[pair]["ed_type"] = ed_type
+
 
         if forces_dict.get("pairs"):
             self._print_enddiaphragm_design_results(forces_dict, pair_designs)
@@ -1733,15 +1864,15 @@ class EndDiaphragmForces:
 
         sep = "=" * 75
         print(f"\n{sep}")
-        print(f"{'END DIAPHRAGM — OSDAG DESIGN RESULTS':^75}")
+        print(f"{'END DIAPHRAGM - OSDAG DESIGN RESULTS':^75}")
         print(sep)
 
         for pair, vals in forces_dict.get("pairs", {}).items():
             designs = pair_designs.get(pair, {})
             print(f"  Pair : {pair}")
 
-            if "rolled_beam" in designs:
-                rb_res = designs["rolled_beam"]
+            if MEMBER_TYPE_ROLLED_BEAM in designs or "rolled_beam" in designs:
+                rb_res = designs.get(MEMBER_TYPE_ROLLED_BEAM) or designs.get("rolled_beam", {})
                 desig = rb_res.get("Optimum.Designation") or "—"
                 ur = rb_res.get("Optimum.UR")
                 m_cap = rb_res.get("Moment.Strength")
@@ -1749,7 +1880,21 @@ class EndDiaphragmForces:
                 ur_str = f"  UR={float(ur):.3f}" if ur not in (None, "") else ""
                 cap_str = f"  Md={float(m_cap):.2f} kNm" if m_cap not in (None, "") else ""
                 m_demand = vals.get("ed_moment_kNm", "—")
-                print(f"    Rolled Beam [Flexure  Mz={m_demand} kNm]  →  {desig}{cap_str}{ur_str}  [{status}]")
+                print(f"    Rolled Beam [Flexure  Mz={m_demand} kNm]  ->  {desig}{cap_str}{ur_str}  [{status}]")
+                continue
+
+            if MEMBER_TYPE_WELDED_BEAM in designs or "welded_beam" in designs:
+                wb_res = designs.get(MEMBER_TYPE_WELDED_BEAM) or designs.get("welded_beam", {})
+                desig = wb_res.get("Optimum.Designation") or wb_res.get("Designation") or "-"
+                ur = wb_res.get("Optimum.UR")
+                m_cap = wb_res.get("Moment.Strength")
+                status = "PASS" if wb_res.get("design_status") else "FAIL"
+                ur_str = f"  UR={float(ur):.3f}" if ur not in (None, "") else ""
+                cap_str = f"  Md={float(m_cap):.2f} kNm" if m_cap not in (None, "") else ""
+                slnd = wb_res.get("Member.Slenderness")
+                slnd_str = f"  slnd={float(slnd):.1f}" if slnd not in (None, "") else ""
+                m_demand = vals.get("ed_moment_kNm", "-")
+                print(f"    Welded Beam [Flexure  Mz={m_demand} kNm]  ->  {desig}{cap_str}{slnd_str}{ur_str}  [{status}]")
                 continue
 
 
