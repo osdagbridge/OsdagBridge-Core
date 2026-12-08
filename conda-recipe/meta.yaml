@@ -12,7 +12,7 @@ build:
   number: 0
   script: {{ PYTHON }} -m pip install . --no-deps --ignore-installed -vv
   entry_points:
-    - osdagbridge-cli=osdagbridge_core.cli.__main__:main
+    - osdagbridge-cli=osdagbridge_core.cli.__main__:cli
 
 requirements:
   host:

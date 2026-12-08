@@ -1,8 +1,14 @@
 """Plate Girder CLI operations."""
 
 from copy import deepcopy
+from pathlib import Path
 from typing import Any
 
+from osdagbridge_core.core.reports.report_generator import (
+    ReportMetadata,
+    ReportOptions,
+    ReportRequest,
+)
 from osdagbridge_core.core.bridge_types.plate_girder.plategirderbridge import (
     PlateGirderBridge,
 )
@@ -27,3 +33,36 @@ class PlateGirderCLI:
         """Run design and return the backend's complete result dictionary."""
         self.backend.design()
         return self.backend.get_results()
+
+    def generate_pdf(self, output_path: str | Path) -> Path:
+        """Generate the existing Core PDF report for the completed design."""
+        requested_path = Path(output_path).resolve()
+        pdf_path = requested_path.with_suffix(".pdf")
+        if pdf_path.exists():
+            raise FileExistsError(f"PDF output already exists: {pdf_path}")
+        from osdagbridge_core.cli.report_figures import capture_cli_report_figures
+
+        figure_data = capture_cli_report_figures(self.backend)
+        request = ReportRequest(
+            metadata=ReportMetadata(
+                project_name=requested_path.stem,
+                project_location="",
+                designer="",
+                client="",
+                company="",
+            ),
+            options=ReportOptions(
+                sections=["loads", "analysis", "design_checks", "drawings"],
+                include_figures=True,
+                include_toc=True,
+                include_pdf=True,
+            ),
+            output_dir=str(pdf_path.parent),
+            file_stem=pdf_path.stem,
+        )
+        report_result = self.backend.generate_design_report(
+            request, {"figure_data": figure_data}
+        )
+        if not report_result.pdf_path:
+            raise RuntimeError("The PDF report could not be generated.")
+        return Path(report_result.pdf_path)
