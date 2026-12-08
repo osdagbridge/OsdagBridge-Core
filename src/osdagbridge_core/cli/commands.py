@@ -47,9 +47,7 @@ def select_cli_class(input_dict: dict[str, Any]) -> type[PlateGirderCLI]:
 
 def design_cmd(path: str | Path) -> dict:
     """Load an ``.osi`` file and run the existing bridge design pipeline."""
-    input_dict = load_and_validate_osi_input(path)
-    cli_class = select_cli_class(input_dict)
-    return cli_class(input_dict).design()
+    return create_design_cli(path).design()
 
 
 def create_design_cli(path: str | Path) -> PlateGirderCLI:
@@ -81,12 +79,6 @@ def resolve_output_path(
     destination = destination.resolve()
     if destination.exists():
         raise FileExistsError(f"Output file already exists: {destination}")
-    if extension == ".pdf":
-        tex_path = destination.with_suffix(".tex")
-        if tex_path.exists():
-            raise FileExistsError(
-                f"PDF report's auxiliary file already exists: {tex_path}"
-            )
     return destination
 
 

@@ -38,13 +38,8 @@ class PlateGirderCLI:
         """Generate the existing Core PDF report for the completed design."""
         requested_path = Path(output_path).resolve()
         pdf_path = requested_path.with_suffix(".pdf")
-        tex_path = pdf_path.with_suffix(".tex")
         if pdf_path.exists():
             raise FileExistsError(f"PDF output already exists: {pdf_path}")
-        if tex_path.exists():
-            raise FileExistsError(
-                f"PDF report's auxiliary file already exists: {tex_path}"
-            )
         from osdagbridge_core.cli.report_figures import capture_cli_report_figures
 
         figure_data = capture_cli_report_figures(self.backend)
