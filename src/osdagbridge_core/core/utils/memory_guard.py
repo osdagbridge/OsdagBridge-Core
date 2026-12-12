@@ -262,4 +262,3 @@ class OpsMemoryGuard:
             _dbg("release: heavy backend data dropped + domain wiped")
         log_live_objects("release: live objects after teardown")
         tracemalloc_report("release")
-
