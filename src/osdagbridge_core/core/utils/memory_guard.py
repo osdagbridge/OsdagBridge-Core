@@ -1,4 +1,4 @@
-# Central policy for releasing ospgrillage / OpenSeesPy analysis memory for one bridge backend.
+# Central policy for releasing OpenSeesPy analysis memory for one bridge backend.
 import ctypes
 import gc
 import os
@@ -206,18 +206,8 @@ _BRIDGE_RESULT_ATTRS = (
     "result_envelopes",
 )
 
-# Raw per-load-case record containers on the ospgrillage Results object.
-_RESULT_RECORD_ATTRS = (
-    "basic_load_case_record",
-    "basic_load_case_record_global_forces",
-    "basic_load_case_record_stresses",
-    "moving_load_case_record",
-    "moving_load_case_record_global_forces",
-)
-
-
 class OpsMemoryGuard:
-    # Owns the "release ospgrillage / OpenSeesPy memory" policy for one bridge backend.
+    # Owns the "release OpenSeesPy memory" policy for one bridge backend.
 
     def __init__(self, bridge):
         self._bridge = bridge
@@ -273,35 +263,3 @@ class OpsMemoryGuard:
         log_live_objects("release: live objects after teardown")
         tracemalloc_report("release")
 
-    def clear_intermediate_results(self):
-        # Empty the raw ospgrillage Results records once the deduplicated dataset is cached.
-        # No-op unless the deduplicated dataset exists, since the UI reads that cached copy.
-        grillage = getattr(self._bridge, "grillage_model", None)
-        if getattr(grillage, "_deduplicated_results", None) is None:
-            return
-        results = getattr(getattr(grillage, "model", None), "results", None)
-        if results is None:
-            return
-
-        before_rss, _ = proc_mem_mb()
-        cleared = 0
-        for attr in _RESULT_RECORD_ATTRS:
-            container = getattr(results, attr, None)
-            if isinstance(container, dict) and container:
-                container.clear()
-                cleared += 1
-            elif isinstance(container, list) and container:
-                del container[:]
-                cleared += 1
-        gc.collect()
-        # Hand the freed arena back to the OS so RSS actually drops.
-        _malloc_trim()
-        after_rss, after_virt = proc_mem_mb()
-        if before_rss is not None and after_rss is not None:
-            _dbg(
-                f"clear_intermediate_results: cleared {cleared} raw record container(s) — "
-                f"RSS {before_rss:.0f} -> {after_rss:.0f} MB "
-                f"(reclaimed {before_rss - after_rss:.0f} MB) | VIRT {after_virt:.0f} MB"
-            )
-        else:
-            _dbg(f"clear_intermediate_results: cleared {cleared} raw record container(s)")

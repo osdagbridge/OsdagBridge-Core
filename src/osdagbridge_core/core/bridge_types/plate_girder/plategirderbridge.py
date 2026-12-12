@@ -769,12 +769,6 @@ class PlateGirderBridge:
             from osdagbridge_core.solvers.opensees_analyzer.analysis_engine import run_analysis
             self._run_stage("4G", run_analysis, self)
 
-            # Drop the raw ospgrillage per-load-case records as soon as the
-            # deduplicated dataset is cached: everything downstream (design checks,
-            # get_result_data, plots, output dock) reads that cached dataset, so
-            # holding the records through stages 5-8 only inflates the peak RSS.
-            self.memory.clear_intermediate_results()
-            
             # Print Summary
             inp = self.input_dict
             print(
