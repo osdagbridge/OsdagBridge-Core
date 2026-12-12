@@ -714,6 +714,16 @@ def test_engine_boundaries(analyzer_bridge):
     assert analyzer_bridge._lc_summary and analyzer_bridge._reaction_summary
 
 
+# Before a design, and after release() drops it, there are no results for the output dock and plots to read.
+def test_no_results_without_design():
+    b = PlateGirderBridge()
+    for _ in range(2):
+        assert b.grillage_model is None
+        assert b.get_results_dataset() is None
+        assert b.get_result_handler() is None
+        b.memory.release()
+
+
 # Deselected fatigue still leaves the native live shear range available for studs.
 def test_disabled_fatigue(analyzer_bridge):
     e = analyzer_bridge.grillage_model

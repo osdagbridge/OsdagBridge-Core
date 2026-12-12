@@ -1885,19 +1885,8 @@ class PlateGirderBridge:
     # ─────────────────────────────────────────────────────────────────────────
 
     def get_results_dataset(self):
-        """Return the xarray Dataset of analysis results.
-
-        Returns the dataset cached by _reanalyze_with_dedup() so downstream
-        consumers (plot widgets, result handlers) never trigger a fresh
-        model.get_results() rebuild — after clear_intermediate_results() the raw
-        records are empty, so the cached copy is the only complete dataset.
-        """
-        if self.grillage_model.model is None:
-            return None
-        cached = getattr(self.grillage_model, '_deduplicated_results', None)
-        if cached is not None:
-            return cached
-        return self.grillage_model.model.get_results()
+        """Return the xarray Dataset the analysis engine built, or None until a design has run."""
+        return getattr(self.grillage_model, "_deduplicated_results", None)
     
     def get_results(self) -> dict:
         """Return the dictionary of design check outputs and results."""
