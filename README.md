@@ -19,7 +19,7 @@ It serves as the backend computation layer for **OsdagBridge Desktop** (GUI), CL
   - **IRC:112-2019 / IRC:22:** Reinforced concrete deck slab design (transverse bending, punching shear, and reinforcement layout).
 
 - **Grillage & Finite Element Analysis:**
-  - Automated 2D/3D grillage model generation powered by [OpenSeesPy](https://opensees.berkeley.edu/) and [ospgrillage](https://ospgrillage.readthedocs.io/).
+  - Automated analysis model generation powered by [OpenSeesPy](https://opensees.berkeley.edu/) through OpenSees Analyzer (bundled in `vendor/`).
   - Longitudinal and transverse load distribution.
   - Moving load analysis with influence lines and critical load placement envelopes.
   - Live load and dead load demand envelope generation (ULS and SLS combinations).
@@ -61,7 +61,7 @@ OsdagBridge-Core/
 │           ├── ifc_export_bridge/ # IFC / BIM export utilities
 │           ├── loads/        # IRC vehicle models and load placement engines
 │           ├── reports/      # LaTeX report generation chapters and utilities
-│           ├── solvers/      # OpenSeesPy and grillage solver adapters
+│           ├── solvers/      # OpenSees Analyzer integration
 │           └── utils/        # Code standards (IRC/IS), units, and common helpers
 ├── tests/
 │   ├── integration/          # End-to-end integration tests
@@ -158,4 +158,3 @@ See the [LICENSE](LICENSE) file for the complete license terms.
 
 - **[Osdag Project](https://osdag.fossee.in/):** Open Source Design of Steel Structures initiative developed at IIT Bombay, funded by the National Mission on Education through ICT (NMEICT), Ministry of Education, Government of India.
 - **[OpenSees / OpenSeesPy](https://opensees.berkeley.edu/):** Open System for Earthquake Engineering Simulation.
-- **[ospgrillage](https://ospgrillage.readthedocs.io/):** OpenSees-based bridge deck grillage analysis framework.
