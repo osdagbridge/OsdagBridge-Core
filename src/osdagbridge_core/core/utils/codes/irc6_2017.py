@@ -1716,6 +1716,34 @@ class IRC6_2017:
                 )
 
     @staticmethod
+    def cl_218_5_1_spectral_acceleration(soil_type, T):
+        """
+        Spectral acceleration coefficient Sa/g for 5 % damping, IRC:6-2017 Clause 218.5.1.
+
+        Parameters:
+            soil_type (int): Soil type (1=Rock/Hard, 2=Medium, 3=Soft)
+            T (float): Fundamental period (s); values above 4.0 s are taken as 4.0 s
+
+        Returns:
+            float: Sa/g
+        """
+        T = min(float(T), 4.0)
+        if T < 0:
+            raise ValueError("Period T must be non-negative")
+        # Corner period ending the 2.5 plateau, and the numerator of the 1/T branch.
+        corners = {1: (0.40, 1.00),   # Type I: Rock/Hard (N > 30)
+                   2: (0.55, 1.36),   # Type II: Medium (10 < N <= 30)
+                   3: (0.67, 1.67)}   # Type III: Soft (N < 10)
+        if soil_type not in corners:
+            raise ValueError(f"Invalid soil type {soil_type}. Must be 1, 2, or 3.")
+        corner, factor = corners[soil_type]
+        if T <= 0.10:
+            return 1 + 15 * T
+        if T <= corner:
+            return 2.50
+        return factor / T
+
+    @staticmethod
     def cl_218_5_1(zone, soil_type, dead_load_kN, live_load_kN=0.0,
                    lateral_force_per_mm=None, period_T=None, 
                    bridge_class='normal', bridge_component='superstructure',
@@ -1769,35 +1797,8 @@ class IRC6_2017:
         
         # Cap T at 4.0 seconds
         T = min(T, 4.0)
-        
-        # Calculate Sa/g based on soil type and period
-        if T < 0:
-            raise ValueError("Period T must be non-negative")
-        
-        if soil_type == 1:  # Type I: Rock/Hard (N > 30)
-            if T <= 0.10:
-                sa_g = 1 + 15 * T
-            elif T <= 0.40:
-                sa_g = 2.50
-            else:
-                sa_g = 1.00 / T
-        elif soil_type == 2:  # Type II: Medium (10 < N <= 30)
-            if T <= 0.10:
-                sa_g = 1 + 15 * T
-            elif T <= 0.55:
-                sa_g = 2.50
-            else:
-                sa_g = 1.36 / T
-        elif soil_type == 3:  # Type III: Soft (N < 10)
-            if T <= 0.10:
-                sa_g = 1 + 15 * T
-            elif T <= 0.67:
-                sa_g = 2.50
-            else:
-                sa_g = 1.67 / T
-        else:
-            raise ValueError(f"Invalid soil type {soil_type}. Must be 1, 2, or 3.")
-        
+        sa_g = IRC6_2017.cl_218_5_1_spectral_acceleration(soil_type, T)
+
         # Apply damping factor (Sa/g values are for 5% damping)
         sa_g_adjusted = sa_g * damping_factor
         

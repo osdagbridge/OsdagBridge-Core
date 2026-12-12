@@ -7,7 +7,6 @@ from opensees_analyzer import (AddedDeadLoads, Bracing, BridgeInput, Concrete, D
 from opensees_analyzer.builder.mesh import stations_along_span
 from opensees_analyzer.irc6.wind import CYCLONE_COAST, INLAND, OFFSHORE, drag_depth_m, exposed_depth_m, service_drag_coefficient
 from opensees_analyzer.postprocess.construction import ConstructionLoads
-from osdagbridge_core.bridge_types.plate_girder.analyser import BridgeGrillageModel
 from osdagbridge_core.utils import common as C
 from osdagbridge_core.utils.codes.irc6_2017 import IRC6_2017
 from osdagbridge_core.bridge_types.plate_girder.bridge_geometry import CrossSectionLayout
@@ -225,7 +224,7 @@ def seismic_site(d):
     reduction = float(d[C.KEY_SL_RESPONSE_REDUCTION])
     horizontal = (float(d[C.KEY_SL_HORIZONTAL_COEFF]) if C.KEY_SL_HORIZONTAL_COEFF in d else
                   float(weather["z_value"]) / 2 * float(d[C.KEY_SL_IMPORTANCE_FACTOR]) *
-                  BridgeGrillageModel._spectral_sa_g({"I": 1, "II": 2, "III": 3}[soil], float(d[C.KEY_SL_TIME_PERIOD])) *
+                  IRC6_2017.cl_218_5_1_spectral_acceleration({"I": 1, "II": 2, "III": 3}[soil], float(d[C.KEY_SL_TIME_PERIOD])) *
                   IRC6_2017.table_18(float(d[C.KEY_SL_DAMPING])))
     vertical = float(d[C.KEY_SL_VERTICAL_COEFF]) if C.KEY_SL_VERTICAL_COEFF in d else 2 / 3 * horizontal
     return SeismicSite(weather["zone"], soil,
