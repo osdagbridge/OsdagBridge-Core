@@ -21,7 +21,6 @@ from .defaults import (
     BASIC_INPUT_DICT,
 )
 from .initial_sizing import DEFAULT_FOOTPATH_WIDTH
-from .analyser import BridgeGrillageModel
 from osdagbridge_core.core.utils.memory_guard import OpsMemoryGuard, log_memory, tracemalloc_mark_start
 from .analysis_results import PlateGirderAnalysisResults
 from .designer import run_design_check
@@ -400,10 +399,10 @@ class PlateGirderBridge:
         self.result_data: dict = {}         # flat restructured dataset, set after analysis
         self._deflections_cache: dict = {}
 
-        # Analyser — populated by setup_grillage()
-        self.grillage_model: BridgeGrillageModel = BridgeGrillageModel()
+        # OpenSeesAnalysisEngine — set by run_analysis() in Stage 4G, None until a design has run.
+        self.grillage_model = None
 
-        # Central ospgrillage / OpenSeesPy memory-release policy (see OpsMemoryGuard).
+        # Central OpenSeesPy memory-release policy (see OpsMemoryGuard).
         self.memory = OpsMemoryGuard(self)
 
         # When True, design() writes tools/bridge_full_data.json. Off by default.

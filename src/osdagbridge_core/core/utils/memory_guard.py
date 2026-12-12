@@ -234,9 +234,6 @@ class OpsMemoryGuard:
         # Drop all heavy backend data, replace the grillage model, wipe the domain, then collect.
         # Single entry point for unlock, app-close, and the start of every design run.
         # Never touches input_dict / basic_inputs / additional_inputs so UI values survive.
-        # Lazy import avoids a circular import with analyser.
-        from osdagbridge_core.core.bridge_types.plate_girder.analyser import BridgeGrillageModel
-
         b = self._bridge
         b.output_dict = types.MappingProxyType({})
         b.result_data = {}
@@ -246,9 +243,9 @@ class OpsMemoryGuard:
             if hasattr(b, attr):
                 setattr(b, attr, None)
 
-        # Replace the grillage model with a blank instance so the old xarray Dataset,
-        # OpenSeesPy references and cached arrays become unreachable.
-        b.grillage_model = BridgeGrillageModel()
+        # Drop the analysis engine so the old xarray Dataset, OpenSeesPy references and
+        # cached arrays become unreachable; run_analysis() sets a new one in Stage 4G.
+        b.grillage_model = None
 
         # Dropping Python references does NOT free native memory — ops.wipe() does.
         before_rss, _ = proc_mem_mb()
