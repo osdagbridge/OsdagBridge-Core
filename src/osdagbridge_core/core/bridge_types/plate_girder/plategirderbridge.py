@@ -405,9 +405,6 @@ class PlateGirderBridge:
         # Central OpenSeesPy memory-release policy (see OpsMemoryGuard).
         self.memory = OpsMemoryGuard(self)
 
-        # When True, design() writes tools/bridge_full_data.json. Off by default.
-        self.dump_json: bool = False
-
     @staticmethod
     def module_name() -> str:
         """Return the module name for this bridge type."""
@@ -897,17 +894,6 @@ class PlateGirderBridge:
 
             # Stage 5: Girder Design Checks
             self._run_stage("5", self._run_dcr_checks)
-
-            if self.dump_json:
-                from osdagbridge_core.core.bridge_types.plate_girder.results_data import dump_full_data
-                dump_full_data(
-                    self.grillage_model.model,
-                    edge_dist=self.grillage_model.edge_dist or 0.0,
-                    # Use the envelope-augmented dataset so the Envelope ULS / Envelope
-                    # SLS pseudo load cases appear in the dump; falls back to
-                    # model.get_results() if absent.
-                    dataset=getattr(self.grillage_model, "_deduplicated_results", None),
-                )
 
             # Stage 6: Deck Slab Design
             self.deck_design_results = self._run_stage("6", self.design_deck_slab)
