@@ -47,7 +47,6 @@ test:
     - osdagbridge_core
     - osdagbridge_core.core
     - osdagbridge_core.cli
-    - ospgrillage
     - opensees_analyzer
 
 about:

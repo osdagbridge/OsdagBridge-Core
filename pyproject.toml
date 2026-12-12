@@ -27,8 +27,7 @@ keywords = [
   "IRC",
   "IS 800",
   "Osdag",
-  "OpenSeesPy",
-  "ospgrillage"
+  "OpenSeesPy"
 ]
 
 classifiers = [
@@ -74,9 +73,6 @@ test = [
 osdagbridge_core = [
   "core/data/**/*",
   "core/reports/templates/**/*",
-]
-ospgrillage = [
-  "mat_lib.json",
 ]
 
 # setuptools config
