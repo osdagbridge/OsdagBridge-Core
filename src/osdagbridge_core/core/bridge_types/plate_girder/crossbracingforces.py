@@ -171,6 +171,9 @@ from osdagbridge_core.core.utils.common import (
     KEY_MP_ED_BOTTOM_CHORD_SECTION_TYPE,
     KEY_MP_ED_BOTTOM_CHORD_SECTION_DESIG,
     KEY_MP_ED_IS_SECTION,
+    KEY_MP_ED_FLEXURE_TYPE,
+    KEY_MP_ED_TORSIONAL_RESTRAINT,
+    KEY_MP_ED_WARPING_RESTRAINT,
     KEY_MP_ED_SYMMETRY,
     KEY_MP_ED_TOTAL_DEPTH,
     KEY_MP_ED_WEB_THICKNESS,
@@ -196,6 +199,13 @@ from osdagbridge_core.core.utils.common import (
     KEY_TD_ED_BOTTOM_CHORD_PROP_L, KEY_TD_ED_BOTTOM_CHORD_PROP_H, KEY_TD_ED_BOTTOM_CHORD_PROP_B, KEY_TD_ED_BOTTOM_CHORD_PROP_TW, KEY_TD_ED_BOTTOM_CHORD_PROP_TF,
     KEY_TD_ED_BOTTOM_CHORD_PROP_RZ, KEY_TD_ED_BOTTOM_CHORD_PROP_M, KEY_TD_ED_BOTTOM_CHORD_PROP_A, KEY_TD_ED_BOTTOM_CHORD_PROP_IZ, KEY_TD_ED_BOTTOM_CHORD_PROP_IV,
     KEY_TD_ED_BOTTOM_CHORD_PROP_RV, KEY_TD_ED_BOTTOM_CHORD_PROP_ZZ, KEY_TD_ED_BOTTOM_CHORD_PROP_ZV, KEY_TD_ED_BOTTOM_CHORD_PROP_ZUZ, KEY_TD_ED_BOTTOM_CHORD_PROP_ZUV,
+    KEY_END_DIAPHRAGM,
+    KEY_TD_ED_SECTION_INPUTS_MATERIAL_GRADE,
+    KEY_SD_GRADE_OF_MATERIAL,
+    ED_TYPE_CROSS_BRACING,
+    ED_TYPE_ROLLED_BEAM,
+    ED_TYPE_WELDED_BEAM,
+    get_ed_rolled_section_properties,
 )
 
 _DB_PATH = Path(__file__).resolve().parents[2] / "data" / "ResourceFiles" / "Intg_osdag.sqlite"
@@ -1419,6 +1429,61 @@ class EndDiaphragmForces:
             "chord_compression_gov_lc": chord_comp_lc if chord_comp_max < -_tol else None,
         }
 
+    def get_pair_design_forces(self, girder_pair: str) -> dict:
+        """
+        Design moment, shear and axial force (kNm / kN) in the end diaphragms of one
+        girder pair, over E{n}M1 and E{n}M2 together.
+
+        For every load case (Envelope* pseudo cases are skipped, as in
+        get_pair_forces) and every edge element of the pair, both element ends are
+        checked and the governing magnitude is kept with the load case it came from:
+            moment = max(|Mx_i|, |Mx_j|)   [N·m -> kNm]
+            shear  = max(|Vy_i|, |Vy_j|)   [N   -> kN ]
+            axial  = max(|Vz_i|, |Vz_j|)   [N   -> kN ]
+        Any value with no data is None.
+        """
+        elements = self.pair_to_elements.get(girder_pair, [])
+        print(f"  [EndDiaphragm] Pair {girder_pair} elements: {elements}")
+        result_data = self.bridge.result_data
+
+        def _peak(f: dict, key_i: str, key_j: str):
+            vals = [abs(f[k]) for k in (key_i, key_j) if f.get(k) is not None]
+            return max(vals) / 1000.0 if vals else None
+
+        moment_max = shear_max = axial_max = None
+        moment_lc = shear_lc = None
+
+        for lc in result_data["loadcases"]:
+            lc_str = str(lc)
+            if lc_str.startswith("Envelope"):
+                continue
+            lc_forces = result_data.get("forces", {}).get(lc_str, {})
+            for m in elements:
+                m_key = m
+                if m_key not in lc_forces and int(m_key) in lc_forces:
+                    m_key = int(m_key)
+                if m_key not in lc_forces:
+                    continue
+                f = lc_forces[m_key]
+
+                moment = _peak(f, "Mx_i", "Mx_j")
+                if moment is not None and (moment_max is None or moment > moment_max):
+                    moment_max, moment_lc = moment, lc_str
+                shear = _peak(f, "Vy_i", "Vy_j")
+                if shear is not None and (shear_max is None or shear > shear_max):
+                    shear_max, shear_lc = shear, lc_str
+                axial = _peak(f, "Vz_i", "Vz_j")
+                if axial is not None and (axial_max is None or axial > axial_max):
+                    axial_max = axial
+
+        return {
+            "moment_kNm": round(moment_max, 3) if moment_max is not None else None,
+            "moment_gov_lc": moment_lc,
+            "shear_kN": round(shear_max, 3) if shear_max is not None else None,
+            "shear_gov_lc": shear_lc,
+            "axial_max_kN": round(axial_max, 3) if axial_max is not None else None,
+        }
+
     def design(self) -> dict:
         """
         Run Osdag member designs for end-diaphragm bracing members (diagonals/chords)
@@ -1753,27 +1818,79 @@ class EndDiaphragmForces:
                         bridge.output_dict[make_pair_key(KEY_TD_ED_BOTTOM_CHORD_PROP_L, pair_id)] = float(s)
 
             # -- CASE B: ROLLED BEAM DIAPHRAGM --
-            elif ed_type == "Rolled Beam":
-                is_sec_des = bridge.input_dict.get(f"{KEY_MP_ED_IS_SECTION}{member_suffix}")
-                if is_sec_des:
-                    bridge.output_dict[make_pair_key(KEY_MP_ED_IS_SECTION, pair_id)] = is_sec_des
-                    beam_details = self._query_rolled_beam_section(is_sec_des)
-                    if beam_details:
-                        bridge.output_dict[make_pair_key(KEY_TD_ED_PROP_L, pair_id)] = s
-                        bridge.output_dict[make_pair_key(KEY_TD_ED_PROP_H, pair_id)] = beam_details["H"]
-                        bridge.output_dict[make_pair_key(KEY_TD_ED_PROP_B, pair_id)] = beam_details["B"]
-                        bridge.output_dict[make_pair_key(KEY_TD_ED_PROP_TW, pair_id)] = beam_details["tw"]
-                        bridge.output_dict[make_pair_key(KEY_TD_ED_PROP_TF, pair_id)] = beam_details["tF"]
-                        bridge.output_dict[make_pair_key(KEY_TD_ED_PROP_M, pair_id)] = beam_details["M"]
-                        bridge.output_dict[make_pair_key(KEY_TD_ED_PROP_A, pair_id)] = beam_details["A"]
-                        bridge.output_dict[make_pair_key(KEY_TD_ED_PROP_IZ, pair_id)] = beam_details["Iz"]
-                        bridge.output_dict[make_pair_key(KEY_TD_ED_PROP_IV, pair_id)] = beam_details["Iv"]
-                        bridge.output_dict[make_pair_key(KEY_TD_ED_PROP_RZ, pair_id)] = beam_details["rz"]
-                        bridge.output_dict[make_pair_key(KEY_TD_ED_PROP_RV, pair_id)] = beam_details["rv"]
-                        bridge.output_dict[make_pair_key(KEY_TD_ED_PROP_ZZ, pair_id)] = beam_details["Zz"]
-                        bridge.output_dict[make_pair_key(KEY_TD_ED_PROP_ZV, pair_id)] = beam_details["Zv"]
-                        bridge.output_dict[make_pair_key(KEY_TD_ED_PROP_ZUZ, pair_id)] = beam_details["Zuz"]
-                        bridge.output_dict[make_pair_key(KEY_TD_ED_PROP_ZUV, pair_id)] = beam_details["Zuv"]
+            elif ed_type == ED_TYPE_ROLLED_BEAM:
+                def _require(inp: dict, key: str) -> str:
+                    val = inp.get(f"{key}{member_suffix}")
+                    if val in (None, ""):
+                        val = inp.get(key)
+                    if val in (None, ""):
+                        raise KeyError(f"Missing required End Diaphragm input '{key}' for pair '{pair}'")
+                    return str(val).strip()
+
+                is_sec_des = _require(bridge.input_dict, KEY_MP_ED_IS_SECTION)
+                bridge.output_dict[make_pair_key(KEY_MP_ED_IS_SECTION, pair_id)] = is_sec_des
+                bridge.output_dict[make_pair_key(KEY_TD_ED_PROP_L, pair_id)] = s
+
+                beam_props = get_ed_rolled_section_properties(is_sec_des)
+                for prop_key, prop_val in beam_props.items():
+                    bridge.output_dict[make_pair_key(prop_key, pair_id)] = prop_val
+
+                pair_design_forces = self.get_pair_design_forces(pair)
+                forces_dict.setdefault("pairs", {})[pair] = pair_design_forces
+
+                moment_knm = pair_design_forces.get("moment_kNm") or 0.0
+                shear_kn = pair_design_forces.get("shear_kN") or 0.0
+
+                from osdagbridge_core.core.utils.connect import (
+                    map_material_to_osdag,
+                    run_calculation,
+                )
+
+                mat_raw = (
+                    bridge.input_dict.get(f"{KEY_TD_ED_SECTION_INPUTS_MATERIAL_GRADE}{member_suffix}")
+                    or bridge.input_dict.get(KEY_TD_ED_SECTION_INPUTS_MATERIAL_GRADE)
+                    or bridge.input_dict.get(KEY_END_DIAPHRAGM)
+                    or bridge.output_dict.get(KEY_END_DIAPHRAGM)
+                    or bridge.input_dict.get(KEY_SD_GRADE_OF_MATERIAL)
+                )
+                mat_grade = map_material_to_osdag(mat_raw)
+
+                d = {
+                    "Module": "Flexural Members - Simply Supported",
+                    "Member.Profile": "Beams and Columns",
+                    "Member.Designation": [is_sec_des],
+                    "Material": mat_grade,
+                    "Member.Material": mat_grade,
+                    "Flexure.Type": _require(bridge.input_dict, KEY_MP_ED_FLEXURE_TYPE),
+                    "Torsion.restraint": _require(bridge.input_dict, KEY_MP_ED_TORSIONAL_RESTRAINT),
+                    "Warping.restraint": _require(bridge.input_dict, KEY_MP_ED_WARPING_RESTRAINT),
+                    "Member.Length": str(s),
+                    "Load.Moment": str(moment_knm),
+                    "Load.Shear": str(shear_kn),
+                    "Length.Overwrite": "NA",
+                    "Loading.Condition": "Normal",
+                    "Effective.Area_Para": "1.0",
+                    "Optimum.Class": "No",
+                    "Bearing.Length": "50.0",
+                }
+
+                try:
+                    res = run_calculation(d, quiet=True)
+                except Exception as exc:
+                    print(f"  [EndDiaphragm] Rolled beam design failed for {pair}: {exc}")
+                    res = {"design_status": False, "design_error": str(exc)}
+
+                if res.get("Moment.Strength") in (None, "") or res.get("Shear.Strength") in (None, ""):
+                    try:
+                        fy_raw = bridge._lookup_material(str(mat_raw or "E 250A"), "Yield Strength")
+                        fy_mpa = (fy_raw / 1e6) if (fy_raw and fy_raw > 1e4) else (fy_raw or 250.0)
+                    except Exception:
+                        fy_mpa = 250.0
+                    self._populate_rolled_beam_capacities(
+                        res, beam_props, fy_mpa, is_sec_des, moment_knm
+                    )
+
+                pair_designs.setdefault(pair, {})["rolled_beam"] = res
 
             # -- CASE C: WELDED BEAM DIAPHRAGM --
             elif ed_type == "Welded Beam":
@@ -1836,6 +1953,7 @@ class EndDiaphragmForces:
                     bridge.output_dict[make_pair_key(KEY_TD_ED_PROP_ZUZ, pair_id)] = z_pz / 1000.0
                     bridge.output_dict[make_pair_key(KEY_TD_ED_PROP_ZUV, pair_id)] = z_py / 1000.0
 
+
         if forces_dict.get("pairs"):
             self._print_enddiaphragm_design_results(forces_dict, pair_designs)
 
@@ -1844,72 +1962,48 @@ class EndDiaphragmForces:
         return pair_designs
 
     @staticmethod
-    def _query_rolled_beam_section(designation: str) -> dict | None:
-        """Query the Osdag database for details of a rolled beam section using its designation."""
-        if not designation:
-            return None
+    def _populate_rolled_beam_capacities(
+        res: dict,
+        beam_props: dict,
+        fy_mpa: float,
+        designation: str,
+        moment_knm: float,
+    ) -> None:
+        """Fill IS 800:2007 flexure/shear capacities when Osdag returns blanks on failure."""
+        from osdagbridge_core.core.utils.codes.is800_2007 import IS800_2007
 
-        designation = designation.strip()
-        if not _DB_PATH.exists():
-            raise LookupError(f"Database not found at {_DB_PATH}")
+        h_mm = float(beam_props.get(KEY_TD_ED_PROP_H, 0.0)) * 1000.0
+        b_mm = float(beam_props.get(KEY_TD_ED_PROP_B, 0.0)) * 1000.0
+        tw_mm = float(beam_props.get(KEY_TD_ED_PROP_TW, 0.0)) * 1000.0
+        tf_mm = float(beam_props.get(KEY_TD_ED_PROP_TF, 0.0)) * 1000.0
+        ze_mm3 = float(beam_props.get(KEY_TD_ED_PROP_ZZ, 0.0)) * 1000.0
+        zp_mm3 = float(beam_props.get(KEY_TD_ED_PROP_ZUZ, 0.0)) * 1000.0
 
-        nums = re.findall(r"\d+(?:\.\d+)?", designation)
-        like_pattern = "%" + "%".join(nums) + "%" if nums else designation
+        eps = math.sqrt(250.0 / max(fy_mpa, 1.0))
+        flange_ratio = (b_mm / 2.0) / max(tf_mm, 1e-6)
+        web_ratio = max(h_mm - 2.0 * tf_mm, 0.0) / max(tw_mm, 1e-6)
+        section_class = (
+            "semi-compact"
+            if (flange_ratio > 10.5 * eps or web_ratio > 105.0 * eps)
+            else "compact"
+        )
 
-        try:
-            con = sqlite3.connect(_DB_PATH)
-            cur = con.cursor()
+        if not res.get("Optimum.Designation"):
+            res["Optimum.Designation"] = designation
 
-            # Try exact match first
-            cur.execute(
-                'SELECT Designation, Mass, Area, D, B, tw, T, Iz, Iy, rz, ry, Zz, Zy, Zpz, Zpy, It, Iw FROM Beams WHERE Designation = ?',
-                (designation,)
-            )
-            row = cur.fetchone()
-            if not row:
-                # Try case-insensitive exact match
-                cur.execute(
-                    'SELECT Designation, Mass, Area, D, B, tw, T, Iz, Iy, rz, ry, Zz, Zy, Zpz, Zpy, It, Iw FROM Beams WHERE LOWER(Designation) = LOWER(?)',
-                    (designation,)
-                )
-                row = cur.fetchone()
-            if not row:
-                # Fallback to LIKE with numbers
-                cur.execute(
-                    'SELECT Designation, Mass, Area, D, B, tw, T, Iz, Iy, rz, ry, Zz, Zy, Zpz, Zpy, It, Iw FROM Beams WHERE Designation LIKE ?',
-                    (like_pattern,)
-                )
-                row = cur.fetchone()
+        if res.get("Moment.Strength") in (None, "") and (ze_mm3 > 0 or zp_mm3 > 0):
+            md_knm = IS800_2007.cl_8_2_1_2_design_moment_strength(
+                ze_mm3, zp_mm3, fy_mpa, section_class=section_class
+            ) / 1e6
+            res["Moment.Strength"] = round(md_knm, 2)
+            if res.get("Optimum.UR") in (None, "") and md_knm > 0:
+                res["Optimum.UR"] = round(moment_knm / md_knm, 3)
 
-            if row:
-                con.close()
-                def val_f(val):
-                    return float(val) if val is not None else 0.0
-                return {
-                    "designation": row[0],
-                    "type": "BEAM",
-                    "H": val_f(row[3]) / 1000.0,
-                    "B": val_f(row[4]) / 1000.0,
-                    "tw": val_f(row[5]) / 1000.0,
-                    "tF": val_f(row[6]) / 1000.0,
-                    "M": val_f(row[2]),
-                    "A": val_f(row[3]),
-                    "Iz": val_f(row[10]),
-                    "Iv": val_f(row[11]),
-                    "rz": val_f(row[12]),
-                    "rv": val_f(row[13]),
-                    "Zz": val_f(row[14]),
-                    "Zv": val_f(row[15]),
-                    "Zuz": val_f(row[16]),
-                    "Zuv": val_f(row[17]),
-                }
-            con.close()
-        except Exception as exc:
-            print(f"Error querying rolled beam: {exc}")
-        return None
+        if res.get("Shear.Strength") in (None, "") and h_mm > 0 and tw_mm > 0:
+            vd_kn = IS800_2007.cl_8_4_design_shear_strength(h_mm * tw_mm, fy_mpa) / 1000.0
+            res["Shear.Strength"] = round(vd_kn, 2)
 
-    @staticmethod
-    def _print_enddiaphragm_design_results(forces_dict: dict, pair_designs: dict) -> None:
+    def _print_enddiaphragm_design_results(self, forces_dict: dict, pair_designs: dict) -> None:
         """Print Osdag design check summary to the terminal."""
         from osdagbridge_core.core.bridge_types.plate_girder.results_data import _extract_osdag_summary
 
@@ -1921,6 +2015,33 @@ class EndDiaphragmForces:
         for pair, vals in forces_dict.get("pairs", {}).items():
             designs = pair_designs.get(pair, {})
             print(f"  Pair : {pair}")
+
+            if "rolled_beam" in designs:
+                rb_res = designs["rolled_beam"]
+                desig = rb_res.get("Optimum.Designation") or self.bridge.output_dict.get(f"{KEY_MP_ED_IS_SECTION}.{pair.replace('-', '')}") or "—"
+                ur = rb_res.get("Optimum.UR")
+                m_cap = rb_res.get("Moment.Strength")
+                status = "PASS" if rb_res.get("design_status") else "FAIL"
+                ur_str = f"  UR={float(ur):.3f}" if ur not in (None, "") else ""
+                cap_str = f"  Md={float(m_cap):.2f} kNm" if m_cap not in (None, "") else ""
+                m_demand = vals.get("moment_kNm", "—")
+                m_lc = vals.get("moment_gov_lc", "—")
+                v_demand = vals.get("shear_kN", "—")
+                v_lc = vals.get("shear_gov_lc", "—")
+                p_demand = vals.get("axial_max_kN", "—")
+                print(f"    Rolled Beam [Flexure M={m_demand} kNm ({m_lc})]  →  {desig}{cap_str}{ur_str}  [{status}]")
+                print(f"    Rolled Beam [Shear   V={v_demand} kN ({v_lc}) | Axial P={p_demand} kN]")
+                continue
+
+            if "moment_kNm" in vals:
+                m_demand = vals.get("moment_kNm", "—")
+                m_lc = vals.get("moment_gov_lc", "—")
+                v_demand = vals.get("shear_kN", "—")
+                v_lc = vals.get("shear_gov_lc", "—")
+                p_demand = vals.get("axial_max_kN", "—")
+                print(f"    Rolled Beam [Design Forces]  →  Moment={m_demand} kNm ({m_lc}) | Shear={v_demand} kN ({v_lc}) | Axial={p_demand} kN")
+                continue
+
 
             _chords = [m for m in ("chord", "top_chord", "bottom_chord") if m in designs] or ["chord"]
             for label, t_key, c_key, member in (
