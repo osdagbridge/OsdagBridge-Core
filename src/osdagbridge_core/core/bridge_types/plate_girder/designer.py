@@ -69,6 +69,15 @@ from osdagbridge_core.core.utils.codes.keyfile import (
 from osdagbridge_core.core.utils.codes.is800_2007 import IS800_2007
 from osdagbridge_core.core.utils.common import *
 
+
+def print(*args, **kwargs):  # noqa: A001 - silence terminal output from this module
+    """No-op replacement for the built-in print within this module.
+
+    Remove this function to re-enable the console prints.
+    """
+    return None
+
+
 # IRC 22:2015 Cl.605.3 — fatigue strength at 5×10^6 cycles derived from IRC module defaults.
 _fat_r = IRC22_2014.cl_605_3_fatigue_strength(5_000_000, "rolled")
 _fat_w = IRC22_2014.cl_605_3_fatigue_strength(5_000_000, "welded")

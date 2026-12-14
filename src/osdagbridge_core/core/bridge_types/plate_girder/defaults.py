@@ -151,6 +151,15 @@ from osdagbridge_core.core.utils.common import (
     KEY_FOOTPATH, KEY_SKEW_ANGLE, KEY_DESIGN_MODE, KEY_GIRDER, KEY_CROSS_BRACING, KEY_END_DIAPHRAGM, KEY_DECK_CONCRETE_GRADE_BASIC,
     connectdb,
 )
+
+
+def print(*args, **kwargs):  # noqa: A001 - silence terminal output from this module
+    """No-op replacement for the built-in print within this module.
+
+    Remove this function to re-enable the console prints.
+    """
+    return None
+
 steel_properties = connectdb("Steel_Grade_Properties")
 concrete_properties = connectdb("Concrete_Grade_Properties")
 

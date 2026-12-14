@@ -248,6 +248,15 @@ from osdagbridge_core.core.bridge_components.super_structure.shear_studs.geometr
 from osdagbridge_core.core.utils.logger import bridge_logger
 from osdagbridge_core.core.bridge_types.plate_girder.designer import (BridgeConfig, IRC22CapacityCalculator, DCREngine, DemandEnvelope, design_envelope_engine,)
 
+
+def print(*args, **kwargs):  # noqa: A001 - silence terminal output from this module
+    """No-op replacement for the built-in print within this module.
+
+    Remove this function to re-enable the console prints.
+    """
+    return None
+
+
 _DB_PATH = Path(__file__).resolve().parents[2] / "data" / "ResourceFiles" / "Intg_osdag.sqlite"
 
 # Steel constants (same values used in analyser.py __main__)
