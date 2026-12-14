@@ -198,6 +198,15 @@ from osdagbridge_core.core.utils.common import (
     KEY_TD_ED_BOTTOM_CHORD_PROP_RV, KEY_TD_ED_BOTTOM_CHORD_PROP_ZZ, KEY_TD_ED_BOTTOM_CHORD_PROP_ZV, KEY_TD_ED_BOTTOM_CHORD_PROP_ZUZ, KEY_TD_ED_BOTTOM_CHORD_PROP_ZUV,
 )
 
+
+def print(*args, **kwargs):  # noqa: A001 - silence terminal output from this module
+    """No-op replacement for the built-in print within this module.
+
+    Remove this function to re-enable the console prints.
+    """
+    return None
+
+
 _DB_PATH = Path(__file__).resolve().parents[2] / "data" / "ResourceFiles" / "Intg_osdag.sqlite"
 
 # ---------------------------------------------------------------------------
