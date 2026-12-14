@@ -28,7 +28,7 @@ from osdagbridge_core.core.utils.common import (
 from osdagbridge_core.core.bridge_components.super_structure.plate_girder.builder import (
     END_STIFFENER_SPACING
 )
-from osdagbridge_desktop.cad.irc5_geometry import (
+from osdagbridge_core.core.cad.irc5_geometry import (
     CrashBarrierGeometry,
     MedianGeometry,
     RailingGeometry
