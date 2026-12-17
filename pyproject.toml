@@ -59,8 +59,8 @@ dependencies = [
   "plotly",
   "PyYAML",
   "click",
-  "opensees-analyzer==1.0.0",  # vendor/opensees_analyzer-1.0.0.tar.gz: pip install --find-links vendor
-  "osdag-core @ git+https://github.com/osdag-admin/osdag-core.git@main",
+  "numba",
+  "pylatex"
 ]
 
 [project.optional-dependencies]
@@ -85,7 +85,15 @@ package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
+include = [
+  "osdagbridge_core*",
+  "ospgrillage*",
+  "opensees_analyzer*"
+]
 
 # Entry points
 [project.scripts]
 osdagbridge-cli = "osdagbridge_core.cli.__main__:cli"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

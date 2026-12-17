@@ -1,12 +1,17 @@
+# set PIP_SRC=.\deps (windows cmd command to set the PIP_SRC environment variable)
+# $env:PIP_SRC = ".\deps" (windows powershell command to set the PIP_SRC environment variable)
+# export PIP_SRC=./deps (linux command to set the PIP_SRC environment variable)
+
+# conda create -f .\environment.yaml --strict-channel-priority
+
 name: osdagbridge-core
 channels:
   - osdag
   - conda-forge
-  - defaults
+
 dependencies:
   - python>=3.11,<3.13
   - pip
-  - osdag
   - pythonocc-core
   - numpy>=1.21.0
   - scipy>=1.10.1
@@ -19,11 +24,15 @@ dependencies:
   - xarray
   - ifcopenshell
   - plotly
+  - pylatex
+  - osdag_latex_env
+  - pyyaml
+  - click
+  - numba
   - pytest>=6.2.2
   - pip:
       - openseespy>=3.2.2.6
       - opsvis>=1.0
-      - --find-links ./vendor
-      - opensees-analyzer==1.0.0
-      - osdag-core @ git+https://github.com/osdag-admin/osdag-core.git@main
+      - -e git+https://github.com/zehen-249/osdag-core.git@cleanup/remove-redundant-files#egg=osdag-core
       - -e .
+
