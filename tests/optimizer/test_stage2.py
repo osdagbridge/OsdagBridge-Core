@@ -101,3 +101,32 @@ def test_bracing_ratios_from_framework_checks():
     assert r == {"brace: Cross-bracing G1-G2 / chord / compression": 0.95,
                  "brace: Cross-bracing G2-G3 / chord / compression": S2.BRACE_NO_SECTION_RATIO}
     assert S2._bracing_ratios(None) == {}
+
+
+def test_thickness_lists_give_exactly_those_values(case):
+    """A list of thicknesses is the grid itself (sorted, no duplicates); a tuple stays a SAIL range."""
+    v = Stage2Variables(flange_thickness_mm=[25, 16, 20, 20], web_thickness_mm=[12, 10],
+                        stiffener_thickness_mm={12, 10}, bearing_thickness_mm=[32, 20, 25])
+    assert v.flange_thickness_mm == [16.0, 20.0, 25.0] and v.stiffener_thickness_mm == [10.0, 12.0]
+    space = S2._Space(v, case)
+    grid = dict(zip(space.names, space.grids))
+    assert grid["girder.top_flange_thickness_mm"] == grid["girder.bottom_flange_thickness_mm"] == [16.0, 20.0, 25.0]
+    assert grid["girder.web_thickness_mm"] == [10.0, 12.0]
+    assert grid["stiffeners.intermediate_thickness_mm"] == [10.0, 12.0]
+    assert grid["stiffeners.bearing_thickness_mm"] == [20.0, 25.0, 32.0]
+    for x in (space.index_of(case), tuple(len(g) - 1 for g in space.grids), tuple(0 for _ in space.grids)):
+        s = space.case(x).superstructure
+        g = s.girder
+        assert {g.top_flange_thickness_mm, g.bottom_flange_thickness_mm} <= {16.0, 20.0, 25.0}
+        assert g.web_thickness_mm in (10.0, 12.0)
+        assert s.stiffeners.intermediate_thickness_mm in (10.0, 12.0)
+        assert s.stiffeners.bearing_thickness_mm in (20.0, 25.0, 32.0)
+    ranged = S2._Space(Stage2Variables(web_thickness_mm=(10, 16)), case)
+    assert dict(zip(ranged.names, ranged.grids))["girder.web_thickness_mm"] == \
+        [t for t in S2.PLATES_MM if 10 <= t <= 16]
+
+
+@pytest.mark.parametrize("spec", [(10, 12, 16), [], [0, 10], (30, 20), ["a"]])
+def test_thickness_input_errors(spec):
+    with pytest.raises(ValueError):
+        Stage2Variables(web_thickness_mm=spec)

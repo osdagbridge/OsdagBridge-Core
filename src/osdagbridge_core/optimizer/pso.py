@@ -2,7 +2,7 @@
 
 Each Stage-I candidate passed in (number of girders and deck thickness fixed) gets its own
 sub-swarm. A particle is a vector of real-valued positions on the design grids (10 mm for
-depth and widths, SAIL list for thicknesses, whole numbers for the cross-frame count N and for
+depth and widths, SAIL list or a user-given list for thicknesses, whole numbers for the cross-frame count N and for
 the stiffener panels per cross-frame bay k); it is rounded to the nearest grid point before it
 is scored, so every scored particle is a buildable design. The stiffener spacing follows from N
 and k, c = L/((N+1)·k), so every cross-frame sits on an intermediate stiffener.

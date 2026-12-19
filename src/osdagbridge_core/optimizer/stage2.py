@@ -3,8 +3,8 @@
 Stage II itself is the particle swarm search of :mod:`.pso`. This module provides what it needs:
 
 * :class:`Stage2Variables` — the design variables and their bounds;
-* :class:`_Space` — the index grid of the variables (10 mm for depth and widths, SAIL list for
-  thicknesses, whole numbers for counts); a grid point is always a buildable design;
+* :class:`_Space` — the index grid of the variables (10 mm for depth and widths, SAIL list or a
+  user-given list for thicknesses, whole numbers for counts); a grid point is always a buildable design;
 * :class:`FrozenDemandChecker` — the package's own girder checks for any trial section against the
   demand envelopes of one full analysis (~30 ms per trial):
 
@@ -28,6 +28,7 @@ package's own girder checks run on a prepared bridge with substituted demands),
 from __future__ import annotations
 
 import math
+from typing import Union
 from dataclasses import dataclass, replace
 
 from osdagbridge_core.cli.plate_girder.errors import InputValidationError
@@ -50,18 +51,31 @@ _GIRDER = ("total_depth_mm", "top_flange_width_mm", "top_flange_thickness_mm",
            "bottom_flange_width_mm", "bottom_flange_thickness_mm", "web_thickness_mm")
 _PANELS = "stiffeners.panels_per_bay"
 _SPACING = "stiffeners.intermediate_spacing_mm"
+_THICKNESS_FIELDS = ("flange_thickness_mm", "web_thickness_mm", "stiffener_thickness_mm", "bearing_thickness_mm")
+
+Thicknesses = Union[tuple[float, float], list[float], set[float], frozenset[float]]
+"""A thickness variable: ``(min, max)`` for the SAIL plates in the range, or a list/set of the allowed values."""
 
 
 @dataclass(frozen=True)
 class Stage2Variables:
-    """Design variables and their bounds (mm). ``None`` keeps the value of the case."""
+    """Design variables and their bounds (mm). ``None`` keeps the value of the case.
+
+    Each thickness (flange, web, intermediate and bearing stiffeners) is given either as
+
+    * a tuple ``(min, max)``: the SAIL plate thicknesses within the range, e.g. ``(8, 40)``; or
+    * a list (or set) of the allowed values, e.g. ``[10, 12, 16, 20]``: exactly these thicknesses
+      (sorted, duplicates removed; they need not be SAIL plates).
+
+    A tuple always means a range, so a set of two thicknesses is written as a list, ``[16, 20]``.
+    """
 
     depth_mm: tuple[float, float] = (500.0, 3000.0)          # upper bound = D_max
     flange_width_mm: tuple[float, float] = (200.0, 1200.0)
-    flange_thickness_mm: tuple[float, float] = (8.0, 80.0)   # SAIL plate list within the bounds
-    web_thickness_mm: tuple[float, float] = (8.0, 40.0)
-    stiffener_thickness_mm: tuple[float, float] | None = (8.0, 40.0)    # intermediate stiffeners
-    bearing_thickness_mm: tuple[float, float] | None = (8.0, 63.0)      # bearing stiffeners
+    flange_thickness_mm: Thicknesses = (8.0, 80.0)           # (min, max) SAIL range or list of values
+    web_thickness_mm: Thicknesses = (8.0, 40.0)
+    stiffener_thickness_mm: Thicknesses | None = (8.0, 40.0)    # intermediate stiffeners
+    bearing_thickness_mm: Thicknesses | None = (8.0, 63.0)      # bearing stiffeners
     stiffener_spacing_mm: tuple[float, float] | None = None
     """(min, max) intermediate-stiffener spacing, e.g. (1000, 3000). When given, the variable is the number of
     stiffener panels per cross-frame bay k and the spacing is c = L/((N+1)·k), so every cross-frame sits on a
@@ -71,6 +85,15 @@ class Stage2Variables:
     """(min, max) intermediate cross-frames per span N as a design variable; None = as in the case."""
     separate_exterior: bool = False          # exterior girders get their own section
     width_step_mm: float = 10.0
+
+    def __post_init__(self):
+        """Check the thickness inputs; a list or set of values is stored sorted, as a list."""
+        for name in _THICKNESS_FIELDS:
+            spec = getattr(self, name)
+            if spec is not None and not isinstance(spec, tuple):
+                object.__setattr__(self, name, _thickness_grid(spec, name))
+            elif spec is not None:
+                _thickness_grid(spec, name)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -279,6 +302,36 @@ def _plates(lo: float, hi: float) -> list[float]:
     return [t for t in PLATES_MM if lo - 1e-9 <= t <= hi + 1e-9]
 
 
+def _thickness_grid(spec: Thicknesses, name: str = "thickness") -> list[float]:
+    """Allowed thicknesses (mm, ascending) of one variable.
+
+    ``spec`` is a tuple ``(min, max)`` (SAIL plates within the range) or a list/set of values (exactly
+    those values). Raises ``ValueError`` for a tuple that is not a pair, an empty set of values, or a
+    value that is not positive.
+    """
+    if isinstance(spec, tuple):
+        if len(spec) != 2:
+            raise ValueError(f"{name}: a tuple is a (min, max) range; give a set of thicknesses as a list, "
+                             f"e.g. {list(spec)}")
+        lo, hi = (float(b) for b in spec)
+        if lo > hi:
+            raise ValueError(f"{name}: minimum {lo:g} mm is larger than maximum {hi:g} mm")
+        grid = _plates(lo, hi)
+        if not grid:
+            raise ValueError(f"{name}: no SAIL plate thickness between {lo:g} and {hi:g} mm")
+    else:
+        try:
+            grid = sorted({float(t) for t in spec})
+        except (TypeError, ValueError):
+            raise ValueError(f"{name}: give (min, max) as a tuple or the allowed thicknesses as a list, "
+                             f"got {spec!r}") from None
+        if not grid:
+            raise ValueError(f"{name}: the list of thicknesses is empty")
+    if grid[0] <= 0.0:
+        raise ValueError(f"{name}: thicknesses must be positive, got {grid[0]:g} mm")
+    return grid
+
+
 class _Space:
     """Index grid of the design variables of one candidate.
 
@@ -307,14 +360,15 @@ class _Space:
                 elif "width" in key:
                     grid, kind = _grid(*v.flange_width_mm, v.width_step_mm), "width"
                 elif key == "web_thickness_mm":
-                    grid, kind = _plates(*v.web_thickness_mm), "plate"
+                    grid, kind = _thickness_grid(v.web_thickness_mm, "web_thickness_mm"), "plate"
                 else:
-                    grid, kind = _plates(*v.flange_thickness_mm), "plate"
+                    grid, kind = _thickness_grid(v.flange_thickness_mm, "flange_thickness_mm"), "plate"
                 self.names.append(f"{grp}.{key}"); self.grids.append(grid); self.kind.append(kind)
-        for key, bounds in (("intermediate_thickness_mm", v.stiffener_thickness_mm),
-                            ("bearing_thickness_mm", v.bearing_thickness_mm)):
+        for key, bounds, field_name in (("intermediate_thickness_mm", v.stiffener_thickness_mm, "stiffener_thickness_mm"),
+                                        ("bearing_thickness_mm", v.bearing_thickness_mm, "bearing_thickness_mm")):
             if bounds is not None:
-                self.names.append(f"stiffeners.{key}"); self.grids.append(_plates(*bounds)); self.kind.append("plate")
+                self.names.append(f"stiffeners.{key}"); self.grids.append(_thickness_grid(bounds, field_name))
+                self.kind.append("plate")
         n_lo = self.n_cb
         if v.cross_bracings is not None:
             n_lo, hi = (int(b) for b in v.cross_bracings)
