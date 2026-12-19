@@ -989,7 +989,7 @@ _TEMPERATURE_LOAD_TAB_SCHEMA = {
     ],
 }
 
-_CUSTOM_LOAD_TAB_SCHEMA = {
+CUSTOM_LOAD_TAB_SCHEMA = {
     "id": "custom_load_tab",
     "label_width": 260,
     "field_width": 140,
@@ -1017,6 +1017,12 @@ _CUSTOM_LOAD_TAB_SCHEMA = {
             "label": "Load Type",
             "type": "combo",
             
+        },
+        "magnitude": {
+            "id": "custom_load_magnitude",
+            "label": "Magnitude (kN):",
+            "type": "line",
+            "validator": {"type": "double_range", "bottom": 0.0, "top": 100000.0, "decimals": 2},
         },
         "point_left": {
             "id": "custom_point_left",
@@ -1180,7 +1186,7 @@ LOADING_TAB_SCHEMA = {
                             "path": [KEY_MATERIAL_DECK_THERMAL]
                         }],
         },
-        {"title": "Custom Load",      "schema": _CUSTOM_LOAD_TAB_SCHEMA,      "disable": True },
+        {"title": "Custom Load",      "id": "custom_load_tab", "schema": CUSTOM_LOAD_TAB_SCHEMA},
         {"title": "Load Combination", "schema": _LOAD_COMBINATION_TAB_SCHEMA                  },
     ],
 }
