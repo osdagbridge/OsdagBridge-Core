@@ -181,9 +181,18 @@ def pso_analyses(run: PSORun, path: Path, dcr_limit: float, currency: str = "INR
     gs = fig.add_gridspec(1, 2, width_ratios=(1.25, 1), wspace=0.3)
     left, right = _ax(fig, gs[0]), _ax(fig, gs[1])
     rounds = {it: k + 1 for k, it in enumerate(run.analysis_iterations)}
+    # x position of every analysis: its scheduled round; repair analyses (and any analysis outside the
+    # schedule) follow the last round as R1, R2, ...
+    pos, ticks = {}, [(k, f"A{k}\n{it}") for it, k in rounds.items()]
+    for d in run.analysed:
+        if getattr(d, "origin", "pso") != "repair" and d.iteration in rounds:
+            pos[id(d)] = rounds[d.iteration]
+        else:
+            pos[id(d)] = len(ticks) + 1
+            ticks.append((pos[id(d)], f"R{pos[id(d)] - len(rounds)}"))
     for cand, c in col.items():
         ds = [d for d in run.analysed if d.candidate == cand]
-        x = [rounds[d.iteration] for d in ds]
+        x = [pos[id(d)] for d in ds]
         left.plot(x, [d.cost for d in ds], color=c, linewidth=1.5, label=cand)
         for xi, d in zip(x, ds):
             left.plot(xi, d.cost, marker="o", markersize=8, color=c if d.passed else SURFACE,
@@ -192,11 +201,11 @@ def pso_analyses(run: PSORun, path: Path, dcr_limit: float, currency: str = "INR
         right.scatter([d.predicted_dcr for d in pr], [d.max_dcr for d in pr], s=46, color=c,
                       edgecolors=SURFACE, linewidths=1.5, label=cand)
     if run.optimum is not None:
-        left.plot(rounds[run.optimum.iteration], run.optimum.cost, marker="*", markersize=16, color=INK,
+        left.plot(pos.get(id(run.optimum), rounds.get(run.optimum.iteration, len(ticks))), run.optimum.cost, marker="*", markersize=16, color=INK,
                   markeredgecolor=SURFACE, linestyle="none", label="optimum")
-    left.set_xticks(list(rounds.values()))
-    left.set_xticklabels([f"A{k}\n{it}" for it, k in rounds.items()], fontsize=8 if len(rounds) > 8 else 9)
-    left.set_xlabel("analysis (iteration after which it ran)", fontsize=9, color=INK)
+    left.set_xticks([k for k, _ in ticks])
+    left.set_xticklabels([t for _, t in ticks], fontsize=8 if len(ticks) > 8 else 9)
+    left.set_xlabel("analysis (iteration after which it ran; R = repair)", fontsize=9, color=INK)
     _thousands(left)
     left.set_ylabel(f"Cost ({currency})", fontsize=10, color=INK)
     left.legend(fontsize=8.5, frameon=False)

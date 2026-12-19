@@ -139,7 +139,7 @@ def test_pso_is_repeatable(stage1_run, fake_analyses):
     assert a.optimum.case.superstructure == b.optimum.case.superstructure
 
 
-def test_repair_when_no_analysed_design_passes(stage1_run, monkeypatch):
+def test_repair_when_no_analysed_design_passes(stage1_run, monkeypatch, tmp_path):
     """Every swarm analysis fails (DCRs 15 % above the frozen prediction): the closest design is repaired."""
     state = {"repair": False}
 
@@ -165,6 +165,10 @@ def test_repair_when_no_analysed_design_passes(stage1_run, monkeypatch):
     assert run.optimum.passed and not run.unresolved
     first = [d for d in run.analysed if d.origin == "pso"]
     assert run.optimum.steel_t >= min(d.steel_t for d in first)
+    # the plots place the repair analyses after the scheduled rounds
+    with contextlib.redirect_stdout(io.StringIO()):
+        pso_plots(run, tmp_path / "plots", dcr_limit=cfg.dcr_limit)
+    assert (tmp_path / "plots" / "pso_analyses.png").exists()
 
 
 def test_no_repair_when_a_design_passes(stage1_run, fake_analyses):
