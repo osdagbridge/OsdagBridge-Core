@@ -130,3 +130,21 @@ def test_thickness_lists_give_exactly_those_values(case):
 def test_thickness_input_errors(spec):
     with pytest.raises(ValueError):
         Stage2Variables(web_thickness_mm=spec)
+
+
+def test_symmetric_flanges_share_one_width_and_thickness(case):
+    """With symmetric_flanges the top and bottom flanges are one width and one thickness variable."""
+    space = S2._Space(Stage2Variables(symmetric_flanges=True, flange_thickness_mm=[16, 20, 25]), case)
+    assert [n for n in space.names if n.startswith("girder.")] == \
+        ["girder.total_depth_mm", "girder.flange_width_mm", "girder.flange_thickness_mm", "girder.web_thickness_mm"]
+    assert len(space.names) == len(S2._Space(Stage2Variables(flange_thickness_mm=[16, 20, 25]), case).names) - 2
+    for x in (space.index_of(case), tuple(len(g) - 1 for g in space.grids), tuple(0 for _ in space.grids)):
+        g = space.case(x).superstructure.girder
+        assert g.top_flange_width_mm == g.bottom_flange_width_mm
+        assert g.top_flange_thickness_mm == g.bottom_flange_thickness_mm in (16.0, 20.0, 25.0)
+        vals = space.values(x)
+        assert vals["girder.top_flange_width_mm"] == vals["girder.bottom_flange_width_mm"]
+    # the start point covers the larger flange of the case
+    s = case.superstructure.girder
+    g0 = space.case(space.index_of(case)).superstructure.girder
+    assert g0.top_flange_width_mm >= max(s.top_flange_width_mm, s.bottom_flange_width_mm) - 1e-9

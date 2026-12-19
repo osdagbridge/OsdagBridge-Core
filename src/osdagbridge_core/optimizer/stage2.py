@@ -49,6 +49,8 @@ from .sizing import PLATES_MM, SizingRules
 
 _GIRDER = ("total_depth_mm", "top_flange_width_mm", "top_flange_thickness_mm",
            "bottom_flange_width_mm", "bottom_flange_thickness_mm", "web_thickness_mm")
+# girder variables when the flanges are symmetric: one flange width and thickness for top and bottom
+_GIRDER_SYMMETRIC = ("total_depth_mm", "flange_width_mm", "flange_thickness_mm", "web_thickness_mm")
 _PANELS = "stiffeners.panels_per_bay"
 _SPACING = "stiffeners.intermediate_spacing_mm"
 _THICKNESS_FIELDS = ("flange_thickness_mm", "web_thickness_mm", "stiffener_thickness_mm", "bearing_thickness_mm")
@@ -68,6 +70,9 @@ class Stage2Variables:
       (sorted, duplicates removed; they need not be SAIL plates).
 
     A tuple always means a range, so a set of two thicknesses is written as a list, ``[16, 20]``.
+
+    ``symmetric_flanges=True`` keeps the top and bottom flanges equal: one width and one thickness
+    variable are searched for both (four flange variables become two).
     """
 
     depth_mm: tuple[float, float] = (500.0, 3000.0)          # upper bound = D_max
@@ -84,6 +89,7 @@ class Stage2Variables:
     cross_bracings: tuple[int, int] | None = None
     """(min, max) intermediate cross-frames per span N as a design variable; None = as in the case."""
     separate_exterior: bool = False          # exterior girders get their own section
+    symmetric_flanges: bool = False          # top flange = bottom flange (one width, one thickness)
     width_step_mm: float = 10.0
 
     def __post_init__(self):
@@ -335,7 +341,8 @@ def _thickness_grid(spec: Thicknesses, name: str = "thickness") -> list[float]:
 class _Space:
     """Index grid of the design variables of one candidate.
 
-    Variables (in order): six plates of the girder (and of the exterior girder if separate), then optional
+    Variables (in order): six plates of the girder (four with symmetric flanges; and of the exterior girder
+    if separate), then optional
     intermediate stiffener thickness, bearing stiffener thickness, number of cross-frames N and stiffener
     panels per cross-frame bay k. A point is a tuple of grid indices; :meth:`case` turns it into a
     :class:`DesignCase` with the stiffener spacing c = L/((N+1)·k).
@@ -353,8 +360,9 @@ class _Space:
         self.spacing_bounds = v.stiffener_spacing_mm
         self.names, self.grids, self.kind = [], [], []
         groups = ["girder", "exterior"] if v.separate_exterior else ["girder"]
+        self.symmetric = v.symmetric_flanges
         for grp in groups:
-            for key in _GIRDER:
+            for key in (_GIRDER_SYMMETRIC if self.symmetric else _GIRDER):
                 if key == "total_depth_mm":
                     grid, kind = _grid(*v.depth_mm, v.width_step_mm), "depth"
                 elif "width" in key:
@@ -391,7 +399,13 @@ class _Space:
 
     def values(self, x: tuple[int, ...]) -> dict:
         """Variable values of a point for tables and plots; k is reported as the stiffener spacing it gives."""
-        vals = {n: g[i] for n, g, i in zip(self.names, self.grids, x)}
+        vals = {}
+        for n, g, i in zip(self.names, self.grids, x):
+            grp, key = n.split(".")
+            if key in ("flange_width_mm", "flange_thickness_mm"):   # symmetric: same plate on top and bottom
+                vals[f"{grp}.top_{key}"] = vals[f"{grp}.bottom_{key}"] = g[i]
+            else:
+                vals[n] = g[i]
         if _PANELS in vals:
             vals[_SPACING] = self.spacing(self._n_cb(vals), vals.pop(_PANELS))
         return vals
@@ -409,6 +423,10 @@ class _Space:
                 n_cb = int(s.n_cross_bracings if s.n_cross_bracings is not None else self.n_cb)
                 c = st.intermediate_spacing_mm
                 val = None if not c else aligned_stiffener_spacing(cross_frame_spacing_mm(self.span_m, n_cb), c)[0]
+            elif key in ("flange_width_mm", "flange_thickness_mm"):   # symmetric: the larger of the two flanges
+                sec = s.girder if grp == "girder" else (s.exterior_girder or s.girder)
+                tops = getattr(sec, f"top_{key}"), getattr(sec, f"bottom_{key}")
+                val = max(t for t in tops if t is not None) if any(t is not None for t in tops) else None
             else:
                 val = (getattr(s.girder, key) if grp == "girder" else
                        getattr(s.exterior_girder or s.girder, key) if grp == "exterior" else
