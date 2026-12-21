@@ -1042,14 +1042,14 @@ CUSTOM_LOAD_TAB_SCHEMA = {
         "line_left_start": {
             "id": "custom_line_left_start",
             "label": "Start Coordinate:",
-            "sub_label": "X1",
+            "sub_label": "X\u2081",
             "type": "line",
             "field_width": 70,
             "validator": {"type": "double_range", "bottom": 0.0, "top": 1000.0, "decimals": 3},
         },
         "line_bearing_start": {
             "id": "custom_line_bearing_start",
-            "sub_label": "Z1",
+            "sub_label": "Z\u2081",
             "type": "line",
             "field_width": 70,
             "validator": {"type": "double_range", "bottom": -1000.0, "top": 1000.0, "decimals": 3},
@@ -1057,14 +1057,14 @@ CUSTOM_LOAD_TAB_SCHEMA = {
         "line_left_end": {
             "id": "custom_line_left_end",
             "label": "End Coordinate:",
-            "sub_label": "X2",
+            "sub_label": "X\u2082",
             "type": "line",
             "field_width": 70,
             "validator": {"type": "double_range", "bottom": 0.0, "top": 1000.0, "decimals": 3},
         },
         "line_bearing_end": {
             "id": "custom_line_bearing_end",
-            "sub_label": "Z2",
+            "sub_label": "Z\u2082",
             "type": "line",
             "field_width": 70,
             "validator": {"type": "double_range", "bottom": -1000.0, "top": 1000.0, "decimals": 3},
