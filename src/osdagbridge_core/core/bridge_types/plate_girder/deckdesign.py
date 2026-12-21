@@ -665,7 +665,7 @@ def design_deck_slab(input_dict: dict, fck: float, fctm: float, fy: float, Es: f
     b1_m = _wheel_contact_width_m(vehicle_class) + 2.0 * wc_t_m
     alpha_e = IRC112_2019.table_B31_alpha_e(cb_spacing_m / S, continuous=True)
     a = S / 2.0   # load at mid-span for maximum sagging moment
-    beff_m = IRC112_2019.eq_B31_effective_width(S, a, b1_m, cb_spacing_m / S, continuous=True, b_cap=S)
+    beff_m = IRC112_2019.eq_B31_effective_width(S, a, b1_m, span_m / S, continuous=True, b_cap=S)
     # Transverse moment at mid-span: M = P × a × (S-a) / (S × beff)
     M_LL_kNm = P_wheel_kN * a * (S - a) / (S * beff_m)
 
