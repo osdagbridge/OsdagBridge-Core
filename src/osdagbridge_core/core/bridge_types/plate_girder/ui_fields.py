@@ -180,16 +180,6 @@ class FrontendData:
                     "placeholder": f"{SKEW_ANGLE_MIN}–{SKEW_ANGLE_MAX}°",
                 }),
 
-            # ── Additional Geometry ───────────────────────────────────────────
-            (KEY_SECTION_ADDITIONAL_GEOMETRY, None, TYPE_TITLE, None, True, "No Validator",
-                {"container": "superstructure", "show_group_title": False}),
-
-            (KEY_ADDITIONAL_GEOMETRY, "Additional Geometry", TYPE_BUTTON, None, True, "No Validator",
-                {
-                    "action":       "show_additional_inputs",
-                    "button_label": "Modify Here",
-                }),
-
             # ── Design Type ───────────────────────────────────────────────────
             (KEY_SECTION_DESIGN_TYPE, "Design Type", TYPE_TITLE, None, True, "No Validator",
                 {
