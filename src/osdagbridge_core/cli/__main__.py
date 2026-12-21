@@ -5,7 +5,15 @@ from pathlib import Path
 import click
 import yaml
 
-from .commands import design_cmd, get_input_cmd, print_input, print_results
+from .commands import (
+    csv_cmd,
+    design_cmd,
+    get_input_cmd,
+    pdf_cmd,
+    print_input,
+    print_results,
+    resolve_output_path,
+)
 
 
 @click.group()
@@ -27,14 +35,45 @@ def cli() -> None:
     ),
     help="Path to the .osi input file.",
 )
-def design(input_path: Path) -> None:
+@click.option(
+    "--op",
+    type=click.Choice(["print", "csv", "pdf"]),
+    default="print",
+    show_default=True,
+    help="Output format.",
+)
+@click.option(
+    "--output",
+    "output_path",
+    type=click.Path(dir_okay=False, path_type=Path),
+    required=False,
+    help="Output file path for csv or pdf output.",
+)
+def design(input_path: Path, op: str, output_path: Path | None) -> None:
     """Run a bridge design from an .osi input file."""
     try:
-        results = design_cmd(input_path)
+        if op == "print":
+            results = design_cmd(input_path)
+            print_results(results)
+            return
+
+        if op == "csv":
+            destination = resolve_output_path(input_path, output_path, ".csv")
+            csv_cmd(input_path, destination)
+            click.echo(f"Output saved to: {destination}")
+            return
+
+        if op == "pdf":
+            destination = resolve_output_path(input_path, output_path, ".pdf")
+            saved_path = pdf_cmd(input_path, destination)
+            click.echo(f"Output saved to: {saved_path.resolve()}")
+            return
+
+        raise click.UsageError(f"Unsupported output operation: {op}")
     except (OSError, ValueError, yaml.YAMLError) as exc:
         raise click.ClickException(str(exc)) from exc
-
-    print_results(results)
+    except RuntimeError as exc:
+        raise click.ClickException(str(exc)) from exc
 
 
 @cli.command("get-input")

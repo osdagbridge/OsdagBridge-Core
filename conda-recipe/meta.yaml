@@ -14,7 +14,7 @@ build:
     - {{ PYTHON }} -m pip install vendor/opensees_analyzer-1.0.0.tar.gz --no-deps --ignore-installed -vv
     - {{ PYTHON }} -m pip install . --no-deps --ignore-installed -vv
   entry_points:
-    - osdagbridge-cli=osdagbridge_core.cli.__main__:main
+    - osdagbridge-cli=osdagbridge_core.cli.__main__:cli
 
 requirements:
   host:
