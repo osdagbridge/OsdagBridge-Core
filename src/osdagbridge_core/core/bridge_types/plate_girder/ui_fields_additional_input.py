@@ -994,13 +994,13 @@ CUSTOM_LOAD_TAB_SCHEMA = {
     "label_width": 260,
     "field_width": 140,
     "load_case_choices": [
-        "DL", "DW", "SIDL", "LL", "EL", "WL", "TL", "Custom"
+        "DL", "DW", "SIDL", "LL", "Custom"
     ],
     "load_type_choices": ["Point", "Line", "Area"],
     "fields": {
         "load_case": {
             "id": "custom_load_case",
-            "label": "Load Case",
+            "label": "Add to Load Case",
             "type": "combo",
             
         },
@@ -1026,49 +1026,46 @@ CUSTOM_LOAD_TAB_SCHEMA = {
         },
         "point_left": {
             "id": "custom_point_left",
-            "label": "Distance from Left Edge of Bridge (m)",
+            "label": "Coordinates:",
+            "sub_label": "X",
             "type": "line",
-            
+            "field_width": 70,
             "validator": {"type": "double_range", "bottom": 0.0, "top": 1000.0, "decimals": 3},
         },
         "point_bearing": {
             "id": "custom_point_bearing",
-            "label": "Distance from Center Line of Bearing (m)",
+            "sub_label": "Z",
             "type": "line",
-            
+            "field_width": 70,
             "validator": {"type": "double_range", "bottom": -1000.0, "top": 1000.0, "decimals": 3},
         },
         "line_left_start": {
             "id": "custom_line_left_start",
-            "label": "Distance from Left Edge of Bridge (m):",
-            "sub_label": "Start",
+            "label": "Start Coordinate:",
+            "sub_label": "X1",
             "type": "line",
-            
-            "field_width": 70,
-            "validator": {"type": "double_range", "bottom": 0.0, "top": 1000.0, "decimals": 3},
-        },
-        "line_left_end": {
-            "id": "custom_line_left_end",
-            "sub_label": "End",
-            "type": "line",
-            
             "field_width": 70,
             "validator": {"type": "double_range", "bottom": 0.0, "top": 1000.0, "decimals": 3},
         },
         "line_bearing_start": {
             "id": "custom_line_bearing_start",
-            "label": "Distance from Center Line of Bearing (m):",
-            "sub_label": "Start",
+            "sub_label": "Z1",
             "type": "line",
-            
             "field_width": 70,
             "validator": {"type": "double_range", "bottom": -1000.0, "top": 1000.0, "decimals": 3},
         },
+        "line_left_end": {
+            "id": "custom_line_left_end",
+            "label": "End Coordinate:",
+            "sub_label": "X2",
+            "type": "line",
+            "field_width": 70,
+            "validator": {"type": "double_range", "bottom": 0.0, "top": 1000.0, "decimals": 3},
+        },
         "line_bearing_end": {
             "id": "custom_line_bearing_end",
-            "sub_label": "End",
+            "sub_label": "Z2",
             "type": "line",
-            
             "field_width": 70,
             "validator": {"type": "double_range", "bottom": -1000.0, "top": 1000.0, "decimals": 3},
         },
