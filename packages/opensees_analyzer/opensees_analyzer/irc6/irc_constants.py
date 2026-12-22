@@ -262,14 +262,15 @@ METALLIC_BELOW_SHADE_MIN_C = 10.0
 SNOWBOUND_EFFECTIVE_RANGE_C = (-35.0, 50.0)
 
 # Clause 215.3, Fig. 16b (IRC:6-2017 p. 58) - temperature difference across steel / composite decks, drawn for 50 mm surfacing.
-# Heating: T1 at the top, 4 C at h1, 0 at h1 + h2. Cooling: T1 at the top, 0 at h1, 8 C at h1 + h2. h1 = 0.6h, h2 = 0.4 m.
+# Heating: T1 at the top, 4 C at h1, 0 at h + h2. Cooling: T1 at the top, 0 from h1 to h, 8 C at h + h2 and below. h1 = 0.6h,
+# h2 = 0.4 m measured from the slab bottom h.
 # T1 by slab depth h; 'for intermediate slab thickness, T1 may be interpolated'. Used for any surfacing, as IRC:SP:120-2018
 # (p. 57, 59) does with 65-90 mm surfacing (decision D13).
 FIG_16B_SLAB_DEPTHS_M = (0.2, 0.3)
 FIG_16B_HEATING_T1_C = (18.0, 20.5)
 FIG_16B_COOLING_T1_C = (-4.4, -6.8)
 FIG_16B_HEATING_AT_H1_C = 4.0
-FIG_16B_COOLING_AT_H1_PLUS_H2_C = -8.0
+FIG_16B_COOLING_AT_H_PLUS_H2_C = -8.0
 TEMPERATURE_H1_FRACTION_OF_SLAB = 0.6
 TEMPERATURE_H2_M = 0.4
 
