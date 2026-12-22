@@ -25,6 +25,11 @@ from opensees_analyzer.utils.constants import (
 )
 
 
+# every IRC group, the ones a test does not load given as explicit zeros (a missing group is refused)
+def _loaded(**effects):
+    return {DEAD: 0.0, SURFACING: 0.0, LIVE: 0.0, WIND: 0.0, THERMAL: 0.0, SEISMIC: 0.0, **effects}
+
+
 def _named(limit_state, leading=None, **options):
     for combination in irc6_combinations(**options):
         if combination.limit_state == limit_state and combination.leading == leading:
@@ -83,7 +88,7 @@ def test_table_b3_serviceability_factors():
 
 def test_permanent_and_leading_loads_add_up():
     """1.35 x 100 + 1.75 x 20 + 1.5 x 50 + 0.9 x 10 = 135 + 35 + 75 + 9 = 254."""
-    effects = {DEAD: 100.0, SURFACING: 20.0, LIVE: 50.0, WIND: 10.0}
+    effects = _loaded(dead=100.0, surfacing=20.0, live=50.0, wind=10.0)
 
     value, shares = design_value(effects, _named(BASIC, LIVE), BIGGER_IS_WORSE)
 
@@ -93,7 +98,7 @@ def test_permanent_and_leading_loads_add_up():
 
 def test_a_relieving_variable_load_is_ignored():
     """Wind that pulls the other way is left out, not subtracted."""
-    effects = {DEAD: 100.0, SURFACING: 20.0, LIVE: 50.0, WIND: -30.0}
+    effects = _loaded(dead=100.0, surfacing=20.0, live=50.0, wind=-30.0)
 
     value, shares = design_value(effects, _named(BASIC, LIVE), BIGGER_IS_WORSE)
 
@@ -103,7 +108,7 @@ def test_a_relieving_variable_load_is_ignored():
 
 def test_a_relieving_permanent_load_takes_its_relieving_factor():
     """Dead load that works against the live load's hogging moment counts at 1.0, not 1.35."""
-    effects = {DEAD: 100.0, LIVE: -300.0}
+    effects = _loaded(dead=100.0, live=-300.0)
 
     value, _ = design_value(effects, _named(BASIC, LIVE), SMALLER_IS_WORSE)
 
@@ -111,7 +116,7 @@ def test_a_relieving_permanent_load_takes_its_relieving_factor():
 
 
 def test_the_worst_direction_of_a_reversible_load_is_taken():
-    effects = {DEAD: 100.0, WIND: [40.0, -40.0]}
+    effects = _loaded(dead=100.0, wind=[40.0, -40.0])
 
     biggest, _ = design_value(effects, _named(BASIC, WIND), BIGGER_IS_WORSE)
     smallest, _ = design_value(effects, _named(BASIC, WIND), SMALLER_IS_WORSE)
@@ -132,7 +137,7 @@ def test_clause_209_3_7_no_live_load_in_high_wind():
 
 
 def test_a_custom_group_joins_only_a_custom_combination():
-    effects = {DEAD: 100.0, "hoarding": 12.0}
+    effects = _loaded(dead=100.0, hoarding=12.0)
     irc = _named(BASIC, LIVE)
     user = custom_combination("site hoarding", {DEAD: 1.35, "hoarding": 1.2})
 

@@ -3,6 +3,17 @@ import math
 from osdagbridge_core.utils import common as C
 from .bridge_input import brace_value
 
+# the IRC:6 combination tick list saved by the load-combination dialog: [{"key", "name", "included", "expr"}]
+LC_SELECTION_KEY = "irc6_default_combinations"
+# stated on every run
+ACCIDENTAL_NOTE = ("Accidental combinations (IRC:6 Table B.2 column 3) are not analysed: no vehicle collision, barge or floating-body load "
+                   "is applied")
+TEMPERATURE_NOTE = ("Temperature enters the combinations as zero force: on a pinned and a roller bearing the span is free to move, so "
+                    "temperature gives no girder moment, shear or reaction (IRC:6 Table B.2 note 5). Its Fig. 16b primary stresses are "
+                    "added to each SLS stress check with that combination's thermal factor")
+WEARING_COURSE_NOTE = ("Thermal stresses per IRC:6 (cl. 215.3, Fig. 16b) are for a 50 mm wearing course; IRC:6 does not provide "
+                       "information for a thicker or thinner wearing course. This deck's wearing course is {thickness:g} mm")
+
 
 # Name the input the analysis cannot follow.
 def refuse(key, value):
@@ -40,6 +51,10 @@ def check_capability(bridge):
     for key, expected in ((C.KEY_SC_LEFT_SUPPORT, "Pinned"), (C.KEY_SC_RIGHT_SUPPORT, "Roller")):
         if d[key] != expected:
             refuse(key, d[key])
+    custom = [c.get("name", "") for c in d.get(C.KEY_LC_COMBINATIONS) or [] if c.get("included", True)]
+    if custom:
+        raise ValueError(f"{C.KEY_LC_COMBINATIONS}: custom load combinations {', '.join(map(repr, custom))} are not analysed by "
+                         f"OpenSees Analyzer; untick or delete them")
 
 
 # True when any per-member copy of this input differs from the value the analyzer analyses.
@@ -58,6 +73,13 @@ def simplifications(bridge):
         notes.append("The custom footpath pressure is not used: footpath live load follows IRC:6")
     if float(d[C.KEY_PL_SELF_WEIGHT_FACTOR]) != 1.0:
         notes.append("The self-weight factor is not used: self weight is applied at 1.0")
+    if any(not combination.get("included", True) for combination in d.get(LC_SELECTION_KEY) or []):
+        notes.append("Every IRC:6 Annex B basic, seismic, rare, frequent and quasi-permanent combination is checked, including those "
+                     "unticked: Annex B para 2 and 7 make none optional")
+    notes.append(ACCIDENTAL_NOTE)
+    notes.append(TEMPERATURE_NOTE)
+    if not math.isclose(float(d[C.KEY_WC_THICKNESS]), 50.0):
+        notes.append(WEARING_COURSE_NOTE.format(thickness=float(d[C.KEY_WC_THICKNESS])))
     if d[C.KEY_WL_WIND_LL_ECC_MODE] != "As per IRC 6":
         notes.append("The custom eccentricity of wind on live load is not used: it follows IRC:6")
     span = float(d[C.KEY_SPAN])

@@ -24,6 +24,6 @@ dependencies:
       - openseespy>=3.2.2.6
       - opsvis>=1.0
       - --find-links ./vendor
-      - opensees-analyzer==1.0.0
+      - opensees-analyzer==1.0.1
       - osdag-core @ git+https://github.com/osdag-admin/osdag-core.git@main
       - -e .

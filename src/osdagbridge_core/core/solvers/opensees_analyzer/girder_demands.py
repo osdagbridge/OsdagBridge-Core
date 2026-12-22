@@ -1,6 +1,8 @@
+import numpy as np
+
 from opensees_analyzer.irc6.irc_constants import CONSTRUCTION_DEAD_FACTORS, VARIABLE_LOAD_FACTORS
 from opensees_analyzer.postprocess.girder_response import STEEL_SELF_WEIGHT, SUPERIMPOSED, SURFACING_STAGE, WET_SLAB
-from opensees_analyzer.utils.constants import DEAD, FREQUENT, LIVE, SURFACING
+from opensees_analyzer.utils.constants import DEAD, FREQUENT, LIVE, MAX_MOMENT, RARE, SURFACING, THERMAL
 from osdagbridge_core.bridge_types.plate_girder.designer import (
     DemandEnvelope, apply_camber_to_deflections_cache)
 
@@ -25,8 +27,38 @@ def governing(values):
     return max(values, key=lambda value: abs(value.value))
 
 
+# One girder's Fig. 16b primary stresses (MPa, tension positive, unfactored) at the designer's SLS fibres, by heating and cooling.
+# ponytail: the analyzer's section has no haunch, so steel top is read at the slab soffit; add the haunch if it ever matters.
+def thermal_fibres(values, girder, config):
+    if values.thermal is None:
+        return {}
+    rebar_m = (config.slab.thickness - config.slab.cover_bot - 6.0) / 1000  # rebar centroid as compute_sls_stresses places it
+    fibres = {}
+    for case, stresses in values.thermal["girders"][girder].items():
+        depths_m = [depth_m for depth_m, _, _ in stresses.layers]
+        fibres[case] = {"slab_top": stresses.slab_top_kpa / 1000, "rebar": float(np.interp(rebar_m, depths_m, stresses.stresses)) / 1000,
+                        "steel_top": stresses.steel_top_kpa / 1000, "steel_bottom": stresses.steel_bottom_kpa / 1000}
+    return fibres
+
+
+# One SLS stress-check candidate: a combination's moment split by stage, and the thermal stresses times that combination's thermal
+# factor (none where the combination has no thermal load, as Class SV's).
+def sls_candidate(values, girder, value, fibres):
+    factor = (value.factors or {}).get(THERMAL, 0.0)
+    return {"combination": value.combination, "M_sls_kNm": abs(value.value), "M_sls_stages_kNm": sls_stages(values.dead, value, girder),
+            "thermal_MPa": {case: {fibre: factor * mpa for fibre, mpa in by_fibre.items()} for case, by_fibre in fibres.items()} if factor else {}}
+
+
+# Every rare combination's governing moment, Class SV's where it was analysed: the SLS stress check takes the worst with thermal.
+def rare_candidates(values, girder, special_vehicle, fibres):
+    rare = [governing(directions.values()) for name, directions in values.combinations[girder][MAX_MOMENT].items() if name.startswith(RARE)]
+    if special_vehicle is not None:
+        rare += list(special_vehicle.girders[girder][MAX_MOMENT].get(RARE, {}).values())
+    return [sls_candidate(values, girder, value, fibres) for value in rare]
+
+
 # Read basic ULS, enabled seismic ULS and rare SLS without recombining them; Class SV competes where it was analysed.
-def force_demands(values, girder, seismic, special_vehicle=None):
+def force_demands(values, girder, seismic, special_vehicle=None, fibres=None):
     states = ["ultimate, basic"] + (["ultimate, seismic"] if seismic else [])
     moment = governing(candidates(values, special_vehicle, girder, "maximum composite moment", states))
     shear = governing(candidates(values, special_vehicle, girder, "support shear", states))
@@ -35,6 +67,7 @@ def force_demands(values, girder, seismic, special_vehicle=None):
     return dict(Mu_kNm=abs(moment.value), Vu_kN=abs(shear.value),
                 M_sls_kNm=abs(rare_m.value), V_sls_kN=abs(rare_v.value),
                 M_sls_stages_kNm=sls_stages(values.dead, rare_m, girder),
+                sls_candidates=rare_candidates(values, girder, special_vehicle, fibres or {}),
                 governing_combination=moment.combination, location=f"{moment.at_m} m",
                 shear_combination=shear.combination, shear_location=f"{shear.at_m} m")
 
@@ -172,7 +205,7 @@ def special_vehicle_combinations(special_vehicle, girder):
 
 
 # Scope each native combination to the designer's check types.
-def combination_demands(values, girder, config, fatigue, special_vehicle=None):
+def combination_demands(values, girder, config, fatigue, special_vehicle=None, fibres=None):
     result = {}
     combinations = {name: {"maximum composite moment": directions, "support shear": values.combinations[girder]["support shear"][name]}
                     for name, directions in values.combinations[girder]["maximum composite moment"].items()}
@@ -188,6 +221,7 @@ def combination_demands(values, girder, config, fatigue, special_vehicle=None):
             M_sls_kNm=abs(moment.value) if kind != "ULS" else 0.0,
             V_sls_kN=abs(shear.value) if kind != "ULS" else 0.0,
             M_sls_stages_kNm=sls_stages(values.dead, moment, girder) if kind != "ULS" else None,
+            sls_candidates=[sls_candidate(values, girder, moment, fibres or {})] if kind != "ULS" else None,
             stress_range_MPa=fatigue["stress_range_MPa"] if kind == "SLS_frequent" else 0.0,
             shear_range_MPa=fatigue["shear_range_MPa"] if kind == "SLS_frequent" else 0.0,
             Nsc=config.fatigue.Nsc, governing_combination=moment.combination,
@@ -200,12 +234,13 @@ def girder_demands(values, configs, cache, seismic, fatigue_enabled, special_veh
     demands, per_lc = {}, {}
     for g, config in enumerate(configs):
         name = f"G{g + 1}"
-        forces = force_demands(values, g, seismic, special_vehicle)
+        fibres = thermal_fibres(values, g, config)
+        forces = force_demands(values, g, seismic, special_vehicle, fibres)
         fatigue = fatigue_demands(values, g, config, fatigue_enabled)
         # The steel axial force belongs to the internal composite couple.
         demands[name] = DemandEnvelope(
             **forces, **construction_demands(values.dead, construction, g),
             **fatigue, **deflection_demands(cache[name]), Nu_kN=0.0,
             Nsc=config.fatigue.Nsc, member=name, source="opensees_analyzer")
-        per_lc[name] = combination_demands(values, g, config, fatigue, special_vehicle)
+        per_lc[name] = combination_demands(values, g, config, fatigue, special_vehicle, fibres)
     return demands, per_lc
