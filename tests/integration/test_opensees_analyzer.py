@@ -13,7 +13,7 @@ from osdagbridge_core.bridge_types.plate_girder.plategirderbridge import PlateGi
 from osdagbridge_core.bridge_types.plate_girder.designer import (
     BridgeConfig, DemandEnvelope, apply_camber_to_deflections_cache)
 from osdagbridge_core.solvers.opensees_analyzer.analysis_engine import OpenSeesAnalysisEngine, temperature_report
-from osdagbridge_core.solvers.opensees_analyzer.unsupported_inputs import check_capability, simplifications
+from osdagbridge_core.solvers.opensees_analyzer.unsupported_inputs import ACCIDENTAL_NOTE, TEMPERATURE_NOTE, check_capability, simplifications
 from osdagbridge_core.solvers.opensees_analyzer.girder_demands import girder_demands, raw_deflections, sls_stages
 from osdagbridge_core.solvers.opensees_analyzer.bridge_input import (
     added_dead_loads, brace_value, bracing, bridge_input, cross_section, analysis_gb, estimated_peak_gb, normalise_gui_bracing, with_workers_gb, worker_gb, workers_that_fit, reconcile_layout, seismic_site, temperature_site, wind_site)
@@ -216,7 +216,7 @@ BEARING_NOTE = ("The left support line is held along the span at G2's bearing on
 ])
 def test_simplification_is_stated(key, value, says):
     b = prepared(supported_input())
-    assert simplifications(b) == [BEARING_NOTE]
+    assert simplifications(b) == [ACCIDENTAL_NOTE, TEMPERATURE_NOTE, BEARING_NOTE]
     b.input_dict[key] = value
     check_capability(b)
     assert any(says in note for note in simplifications(b))
@@ -258,7 +258,7 @@ def test_no_engine_option():
 def test_shear_modulus_rounding():
     b = prepared(supported_input())
     b.input_dict[C.KEY_MATERIAL_GIRDER_G] = 76.9
-    assert simplifications(b) == [BEARING_NOTE]
+    assert simplifications(b) == [ACCIDENTAL_NOTE, TEMPERATURE_NOTE, BEARING_NOTE]
     b.input_dict[C.KEY_MATERIAL_GIRDER_G] = 80.0
     assert any("Shear modulus" in note for note in simplifications(b))
 

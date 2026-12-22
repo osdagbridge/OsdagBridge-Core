@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "opensees-analyzer"
-version = "1.0.0"
+version = "1.0.1"
 description = "OpenSees grillage analysis for OsdagBridge: finds the worst legal IRC:6 vehicle placement on a bridge deck."
 readme = "README.md"
 requires-python = ">=3.11,<3.13"

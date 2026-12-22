@@ -7,7 +7,7 @@ from opensees_analyzer.analysis.fatigue import fatigue_range
 from opensees_analyzer.helpers import DEFAULT_SAMPLING, adverse_sign
 from opensees_analyzer.analysis.influence_surface import InfluenceSolver, response_to_load_case
 from opensees_analyzer.builder.assembly import BEARING_VERTICAL_STIFFNESS_KN_PER_M, build_bridge_model
-from opensees_analyzer.irc6.combinations import applied_factors, design_value, irc6_combinations
+from opensees_analyzer.irc6.combinations import applied_factors, check_unique_names, design_value, irc6_combinations
 from opensees_analyzer.irc6.seismic import combine_directions
 from opensees_analyzer.irc6.temperature import effective_temperature_range, temperature_difference_profiles
 from opensees_analyzer.postprocess import progress
@@ -34,6 +34,7 @@ from opensees_analyzer.utils.constants import (
     SUPPORT,
     SUPPORT_SHEAR,
     SURFACING,
+    THERMAL,
     WIND,
 )
 
@@ -115,11 +116,15 @@ def shared_analysis(bridge, wind, custom_loads, custom_combinations, *, work=Non
     wind_cases = wind_load_cases(model, wind) if wind is not None else None
     custom_forces = custom_load_cases(model, custom_loads)
     combinations = irc6_combinations(wind_cases.speed_at_deck_mps if wind_cases is not None else None) + list(custom_combinations)
+    check_unique_names(combinations)
     return SharedAnalysis(dead, model, solver, wind_cases, custom_forces, combinations, work)
 
 
-# unfactored effects of every active load group on one target, a girder place or a brace member, read as read(forces, *target);
-# braking details are kept under (*target_key, adverse)
+# unfactored effects of every load group on one target, a girder place or a brace member, read as read(forces, *target);
+# braking details are kept under (*target_key, adverse). A load not in this analysis is an explicit 0 (Annex B para 3(i) combines
+# every load): wind or seismic when the site has none, and temperature always - on a span with one pinned and one free bearing a
+# temperature change or Fig. 16b gradient is unrestrained, so it gives no girder moment, shear or reaction (Table B.2 note 5);
+# its primary stresses are worked out apart (thermal_results).
 def load_effects(analysis, dead_stages, live, read, target, target_key, seismic, braking_height_above_deck_m, braking):
     effects = {
         DEAD: sum(read(dead_stages[stage], *target) for stage in dead_stages if STAGE_IS_FACTORED_AS[stage] == DEAD),
@@ -127,8 +132,9 @@ def load_effects(analysis, dead_stages, live, read, target, target_key, seismic,
         LIVE: [live_with_braking(analysis.model, live[adverse], read, *target, height_above_deck_m=braking_height_above_deck_m,
                                  details=braking.setdefault((*target_key, adverse), {})) for adverse in BOTH_DIRECTIONS],
     }
-    if analysis.wind_forces:
-        effects[WIND] = wind_alternatives(analysis.wind_forces, read, *target, with_the_live_load=False)
+    effects[WIND] = wind_alternatives(analysis.wind_forces, read, *target, with_the_live_load=False) if analysis.wind_forces else NO_EFFECT
+    effects[THERMAL] = NO_EFFECT
+    effects[SEISMIC] = NO_EFFECT
     if seismic is not None:
         place = target[1]
         for_bearing = isinstance(place, tuple) and place[0] == BEARING_REACTION
