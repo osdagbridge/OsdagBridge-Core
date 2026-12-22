@@ -283,7 +283,7 @@ from osdagbridge_core.core.bridge_components.super_structure.shear_studs.geometr
     min_stud_head_diameter,
     min_stud_head_height,
 )
-from osdagbridge_core.core.utils.logger import bridge_logger
+from osdagbridge_core.core.utils.logger import AnalysisCancelledError, bridge_logger
 from osdagbridge_core.core.bridge_types.plate_girder.designer import (BridgeConfig, IRC22CapacityCalculator, DCREngine, DemandEnvelope, design_envelope_engine,)
 
 _DB_PATH = Path(__file__).resolve().parents[2] / "data" / "ResourceFiles" / "Intg_osdag.sqlite"
@@ -964,6 +964,15 @@ class PlateGirderBridge:
             log_memory("design: COMPLETE")
             bridge_logger.design_completed(is_safe)
 
+        except AnalysisCancelledError as e:
+            bridge_logger.analysis_cancelled(str(e))
+            raise
+        except RuntimeError as e:
+            if "cancelled" in str(e).lower():
+                bridge_logger.analysis_cancelled(str(e))
+            else:
+                bridge_logger.analysis_failed(str(e))
+            raise
         except Exception as e:
             bridge_logger.analysis_failed(str(e))
             raise
