@@ -7,14 +7,15 @@ from osdagbridge_core.utils import common as C
 from osdagbridge_core.utils.logger import bridge_logger
 from .free_memory import available_memory_gb
 from opensees_analyzer.irc6.temperature import effective_temperature_range
+from opensees_analyzer.irc6.irc_constants import WIND_ON_LIVE_LOAD_ACTS_ABOVE_ROAD_M
 from opensees_analyzer.irc6.wind import design_wind_speed_mps, wind_pressure_pa
 from .bridge_input import (bridge_input, construction_loads, construction_seismic_site, estimated_peak_gb, fill_unequal_depth_wind, normalise_gui_bracing,
                            reconcile_layout, seismic_site, temperature_site, wind_site, with_workers_gb, worker_gb, workers_that_fit)
 from .girder_demands import case_demand, deflections_cache, girder_demands
-from .live_load_report import live_load_report_values
+from .live_load_report import live_load_cases, live_load_report_values
 from .permanent_loads import permanent_loads_per_girder
 from .run_progress import RunProgress
-from .plot_dataset import CaseForces, governing_values_of_states, load_states, member_nodes, plot_dataset
+from .plot_dataset import GROUP_LABELS, CaseForces, factor_text, governing_values_of_states, load_states, member_nodes, plot_dataset
 from .unsupported_inputs import check_capability, simplifications
 
 
@@ -74,7 +75,10 @@ def report_forces(forces):
         wind_kn = forces["wind_kn"]
         report.update({C.KEY_WL_TRANSVERSE_WIND_FORCE: round(wind_kn["transverse"], 3),
                        C.KEY_WL_LONGITUDINAL_WIND_FORCE: round(wind_kn["longitudinal"], 3),
-                       C.KEY_WL_VERTICAL_WIND_FORCE: round(wind_kn["vertical"], 3)})
+                       C.KEY_WL_VERTICAL_WIND_FORCE: round(wind_kn["vertical"], 3),
+                       C.KEY_WL_TRANSVERSE_WIND_LL: round(wind_kn["on live load, transverse"] * 1000, 1),
+                       C.KEY_WL_LONGITUDINAL_WIND_LL: round(wind_kn["on live load, longitudinal"] * 1000, 1),
+                       C.KEY_WL_LL_APPLICATION_HEIGHT: WIND_ON_LIVE_LOAD_ACTS_ABOVE_ROAD_M})
     if "seismic_kn" in forces:
         seismic_kn = forces["seismic_kn"]
         report.update({C.KEY_SL_FORCE_LONGITUDINAL: round(seismic_kn["longitudinal"], 3),
@@ -83,7 +87,16 @@ def report_forces(forces):
                        C.KEY_SL_LIVE_LOAD_WEIGHT: round(seismic_kn["live_weight"], 3)})
         if "vertical" in seismic_kn:
             report[C.KEY_SL_FORCE_VERTICAL] = round(seismic_kn["vertical"], 3)
+    if "combinations" in forces:
+        applied = [f"{name}: {combination_text(factors)}" for name, factors in forces["combinations"].items()]
+        report[C.KEY_APPLIED_LOAD_COMBINATIONS] = applied
+        report[C.KEY_ALL_LOAD_COMBINATIONS] = [{"name": text.replace(": ", " : ", 1), "included": True} for text in applied]
     return report
+
+
+# "1.35 DL + 1.75 DW + 1.5 LL"; groups at 0 are left out
+def combination_text(factors):
+    return " + ".join(f"{factor_text(factor)} {GROUP_LABELS.get(group, group)}" for group, factor in factors.items() if factor)
 
 
 class NotFromAnalyzer(NotImplementedError, AttributeError):
@@ -99,13 +112,6 @@ class DesignResultData(dict):
     # Legacy consumers use get when looking for transverse members.
     def get(self, key, default=None):
         return self[key]
-
-
-class NoGrillageElements:
-
-    # The analyzer's model has no grillage members, so every member query finds none.
-    def get_element(self, member, options):
-        return []
 
 
 class OpenSeesAnalysisEngine:
@@ -143,7 +149,6 @@ class OpenSeesAnalysisEngine:
             self.design_values, self.configs, self.deflections_cache, self.seismic is not None, bridge.input_dict[C.KEY_LL_IRC_CLASS_FATIGUE],
             self.special_vehicle, self.construction)
         bridge._deflections_cache = self.deflections_cache
-        self.model = NoGrillageElements()
         self._deduplicated_results = plot_dataset(values, bridge.get_edge_dist())
         self.states = load_states(values)
         self.state_values = governing_values_of_states(values.diagrams)
@@ -174,6 +179,7 @@ def run_analysis(bridge):
     bridge_logger.sub_step(f"OpenSees Analyzer: analysis finished in {bridge.grillage_model.analysis_seconds:.0f} s")
     bridge.output_dict.update(live_load_report_values(bridge.grillage_model.bridge_input.span_m))
     bridge.output_dict.update(bridge.grillage_model.report_forces)
+    bridge.output_dict.update(live_load_cases(bridge.grillage_model.design_values))
     bridge.output_dict[C.KEY_ANALYSIS_MESH] = bridge.input_dict[C.KEY_ANALYSIS_MESH]
     governed = [name for name, demand in bridge.grillage_model.per_girder_demands.items() if "special vehicle" in demand.governing_combination]
     if governed:

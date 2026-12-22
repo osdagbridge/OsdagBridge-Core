@@ -1,125 +1,4 @@
-"""
-CrossBracingForces
-------------------
-Resolves grillage analysis forces into design axial forces for the
-diagonals and chords of intermediate cross bracing between adjacent
-plate girders.
-
-Supported brace types
----------------------
-  X-type  Two full diagonals crossing the full width × height panel.
-  K-type  Two diagonals from the TOP FLANGE of each girder converging
-          at the CENTRE of the bottom chord (chevron / inverted-V).
-          The top chord is optional.
-
-Step-wise process
------------------
-  Step 1  Identify brace configuration.
-          Brace type (X / K), top/bottom chord presence, and panel
-          spacing are read from PlateGirderBridge.additional_inputs.
-
-  Step 2  Compute brace geometry.
-          Girder depth D and spacing s come from PlateGirderBridge
-          (section_props, sizing_result).  Diagonal angle and length follow.
-
-  Step 3  Read Vz from the cross-bracing (transverse) members.
-          The grillage forces are in global axes.  Cross-bracing members
-          run along global Z, so Vz_i is their axial force directly.
-          Vz_i at the i-end (left girder) is used; for a member with no
-          distributed load Vz_i = -Vz_j, so summing both ends would
-          double-count.
-
-  Step 4  Resolve member forces.
-
-          Resolving Vz_i along the diagonal (angle α from horizontal):
-
-            F_diag  =  Vz_i / cos α
-
-          Chord force equals the full vertical shear:
-
-            F_chord  =  Vz_i
-
-          Sign is preserved: positive → tension, negative → compression.
-
-  Step 5  Tabulate and envelope for design.
-          Forces are assembled into a full DataFrame and enveloped
-          per girder pair; get_design_forces_dict() packages the
-          result for the cross-bracing design module.
-
-Geometry reference
-------------------
-X-type  (elevation of the transverse plane between two girders)
-
-    G_i ──── top chord ──── G_(i+1)     y = h  (top flange level)
-     │                           │
-      \\                         /
-       \\          D2           /
-        \\                     /
-    D1   ──────── X ────────       (diagonals cross at mid-panel)
-        /                     \\
-       /          D3            \\
-      /                         \\
-     │                           │
-    G_i ─── bottom chord ──── G_(i+1)   y = 0  (bottom flange level)
-         |<──────── s ─────────>|
-
-    alpha_X = atan(h / s)
-    L_d_X   = sqrt(s² + h²)
-
-K-type (inverted-V / chevron)
-
-    G_i ──── top chord ──── G_(i+1)     y = h  (optional top chord)
-     │                           │
-      \\                         /
-       \\                       /
-        \\                     /
-         \\                   /          alpha_K = atan(h / (s/2))
-          \\                 /           L_d_K   = sqrt((s/2)² + h²)
-           ──── ─── *─── ────            centre node  (z = s/2)
-     │         s/2   s/2          │
-    G_i ─── bottom chord ──── G_(i+1)   y = 0
-
-Force resolution
-----------------
-Vz of the transverse (cross-bracing) member is in the global axis,
-so it is read directly — no coordinate transformation needed.
-
-For a grillage element with no distributed load, Vz_i = -Vz_j.
-Both ends carry the same force magnitude; summing them would
-double-count the shear.  Vz_i (left girder end) is used.
-
-  Resolving along the diagonal (α from horizontal):
-
-    F_diag  =  Vz_i / cos α     (kN)
-
-  Chord force:
-
-    F_chord =  Vz_i              (kN)
-
-  where
-    Vz_i  (kN)  — Vz at the i-end of the cross-bracing member (left girder)
-    α     (rad) — atan(h / horiz_proj)
-    Sign preserved: positive = tension, negative = compression
-
-TODO
-----
-  Verify sign convention: Vz_i > 0 is assumed to mean tension and
-  Vz_i < 0 compression (forces reported in global axis). Confirm against
-  a known result before relying on the T/C classification.
-
-Usage
------
-    pgb = PlateGirderBridge()
-    pgb.set_input(input_dict)
-    pgb.design()
-
-    cb = CrossBracingForces(bridge=pgb)
-
-    df   = cb.compute_panel_forces()        # full table
-    crit = cb.get_critical_forces()         # envelope per pair
-    d    = cb.get_design_forces_dict()      # for design module
-    cb.print_critical_forces()
-"""
+"""Design forces and Osdag member design of cross bracing and end diaphragms, from OpenSees Analyzer's brace member forces."""
 
 from __future__ import annotations
 
@@ -133,8 +12,12 @@ import warnings
 from pathlib import Path
 from typing import Optional
 
+import numpy as np
 import pandas as pd
 
+from osdagbridge_core.core.solvers.opensees_analyzer.bracing_forces import (
+    CHORDS, DIAGONALS, end_stations, intermediate_stations, pair_forces, pair_name)
+from osdagbridge_core.core.solvers.opensees_analyzer.plot_dataset import governing_states
 from osdagbridge_core.core.utils.common import (
     KEY_MP_CB_SPACING,
     KEY_MP_CB_TYPE,
@@ -263,13 +146,6 @@ def brace_geometry(D: float, s: float, brace_type: str, h_val: float | None = No
         "h": h_val, "horiz_proj": horiz_proj, "L_d": L_d,
         "alpha_rad": alpha_rad, "cos_alpha": cos_alpha,
     }
-
-
-def resolve_diag_chord_force(vz_kn: float, cos_alpha: float) -> tuple[float, float]:
-    """F_diag = Vz_i / cos(alpha), F_chord = Vz_i. Sign preserved (T +ve / C -ve)."""
-    if cos_alpha < 1e-9:
-        return 0.0, 0.0
-    return vz_kn / cos_alpha, vz_kn
 
 
 # Property-key-suffix -> details-dict-key, shared by every bracing member's
@@ -427,31 +303,7 @@ def to_double_section(
 
 # ===========================================================================
 class CrossBracingForces:
-    """
-    Step-wise force analysis for X-type or K-type cross bracing.
-
-    Parameters
-    ----------
-    bridge : PlateGirderBridge
-        Fully solved bridge (design() already called).
-        bridge.result_data must contain a "crossbracings" key produced by
-        results_data_post_processing.post_process().
-    brace_type : str or None
-        'X' or 'K'.  If None, read from bridge.additional_inputs
-        [KEY_MP_CB_TYPE]; default 'X'.
-    top_chord : bool or None
-        True if a top chord connects the two girders at the top flange.
-        None → read from additional_inputs.  Default True.
-    bottom_chord : bool or None
-        True if a bottom chord connects the two girders at the bottom
-        flange.  None → read from additional_inputs.  Default True.
-    cb_spacing : float or None
-        Cross-bracing panel spacing (m).  None → read from inputs.
-    depth_ratio : float
-        Brace clear height = D × depth_ratio.  Default 0.85.
-    include_edge_beams : bool
-        Include EB1/EB2 edge beams in pair scanning.  Default False.
-    """
+    """Intermediate cross-bracing design forces from the analyzer's brace members between the supports."""
 
     def __init__(
         self,
@@ -545,161 +397,41 @@ class CrossBracingForces:
     # STEP 3 — BUILD CHAIN MAP FROM crossbracings
     # =======================================================================
 
-    def _build_chain_map(self) -> list:
-        """
-        Read each cross-bracing chain from result_data["crossbracings"].
-
-        left_girder, right_girder, and connection coordinates are already
-        stored on each chain by results_data_post_processing.build_crossbracings
-        — no re-derivation needed here.
-
-        Returns
-        -------
-        chain_stations : list[dict]
-            [{ "start_coords", "end_coords",
-               "first_member", "last_member",
-               "left_girder",  "right_girder" }, ...]
-        """
-        rd        = self.bridge.result_data
-        cb_chains = rd.get("crossbracings", [])
-
-        chain_stations = []
-        for chain in cb_chains:
-            mems = chain.get("members", [])
-            if not mems:
-                continue
-
-            left_girder  = chain.get("left_girder")
-            right_girder = chain.get("right_girder")
-            if left_girder is None or right_girder is None:
-                continue
-
-            start = chain.get("start") or {}
-            end   = chain.get("end")   or {}
-
-            chain_stations.append({
-                "start_coords": start.get("coords"),
-                "end_coords":   end.get("coords"),
-                "first_member": str(mems[0]),
-                "last_member":  str(mems[-1]),
-                "left_girder":  left_girder,
-                "right_girder": right_girder,
-            })
-
-        return chain_stations
 
     # =======================================================================
     # STEP 3 (cont.) — READ Vz FROM TRANSVERSE MEMBER
     # =======================================================================
 
-    def _read_vz(self, lc: str, member_id: str, is_i: bool) -> Optional[float]:
-        """
-        Read Vz_i or Vz_j from a transverse (cross-bracing) member.
-        Forces are in global axes so Vz is used directly.
-
-        Returns float in N, or None if absent.
-        """
-        comp = "Vz_i" if is_i else "Vz_j"
-        try:
-            return float(
-                self.bridge.result_data["forces"][str(lc)][member_id][comp]
-            )
-        except (KeyError, TypeError, ValueError):
-            return None
 
     # =======================================================================
     # STEP 4 — RESOLVE MEMBER FORCES
     # =======================================================================
 
-    def _resolve_forces(self, vz_kn: float, cos_alpha: float) -> dict:
-        """
-        Resolve Vz_i (left-girder end shear, kN) into diagonal and chord forces.
-
-          F_diag  =  Vz_i / cos α   — axial force in diagonal
-          F_chord =  Vz_i            — axial force in chord
-
-        Sign preserved: positive = tension, negative = compression.
-        """
-        f_diag, f_chord = resolve_diag_chord_force(vz_kn, cos_alpha)
-        return {
-            "F_diag_kN":  round(f_diag, 4),
-            "F_chord_kN": round(f_chord, 4),
-        }
 
     # =======================================================================
     # STEP 5 — TABULATE AND ENVELOPE FOR DESIGN
     # =======================================================================
 
-    def compute_panel_forces(
-        self,
-        load_case_filter: Optional[str] = None,
-    ) -> pd.DataFrame:
-        """
-        Full force table: one row per (load case, cross-bracing chain).
-
-        Returns
-        -------
-        pd.DataFrame with columns:
-            LoadCase, Girder Pair, Vz_i (kN), Vz_j (kN), F_diag (kN), F_chord (kN)
-        """
-        chain_stations = self._build_chain_map()
-        # Skip the "Envelope ULS"/"Envelope SLS" pseudo load cases: their values are
-        # per-element copies of the governing combination, so they add no new extreme
-        # but would show up as table rows and could steal the governing-LC label.
-        all_lcs = [
-            lc for lc in self.bridge.result_data["loadcases"]
-            if not str(lc).startswith("Envelope")
-        ]
-
-        if load_case_filter:
-            all_lcs = [lc for lc in all_lcs if load_case_filter in str(lc)]
-
-        _eq_tol = 1e-3  # kN tolerance for Vz_i + Vz_j == 0 check
-
+    # per load state and pair, the largest and smallest diagonal and chord force over the intermediate stations
+    def compute_panel_forces(self, load_case_filter=None):
+        engine = self.bridge.grillage_model
+        diagrams = engine.diagrams
+        index = {member: k for k, member in enumerate(diagrams.brace_members)}
+        stations = intermediate_stations(engine)
         rows = []
-        for lc in all_lcs:
-            lc_str = str(lc)
-            for st in chain_stations:
-
-                if not self.include_edge_beams:
-                    if st["left_girder"] in ("EB1", "EB2") or \
-                       st["right_girder"] in ("EB1", "EB2"):
-                        continue
-
-                # Vz_i of first member, Vz_j of last member (global axis)
-                vz_l = self._read_vz(lc_str, st["first_member"], is_i=True)
-                vz_r = self._read_vz(lc_str, st["last_member"],  is_i=False)
-
-                if vz_l is None or vz_r is None:
-                    continue
-
-                vz_l_kn = vz_l / 1e3
-                vz_r_kn = vz_r / 1e3
-
-                # Vz_i = -Vz_j must hold for a member with no distributed load
-                if abs(vz_l_kn + vz_r_kn) > _eq_tol:
-                    warnings.warn(
-                        f"[CrossBracingForces] Equilibrium violated — "
-                        f"Member {st['first_member']} LC '{lc_str}': "
-                        f"Vz_i={vz_l_kn:.4f} kN, Vz_j={vz_r_kn:.4f} kN — "
-                        f"expected Vz_i = -Vz_j (diff={vz_l_kn + vz_r_kn:.4f} kN)",
-                        stacklevel=2,
-                    )
-
-                girder_pair = f"{st['left_girder']}-{st['right_girder']}"
-                pair_cfg = self._get_pair_config(girder_pair)
-                resolved = self._resolve_forces(vz_l_kn, pair_cfg["cos_alpha"])
-
-                rows.append({
-                    "LoadCase":    lc_str,
-                    "Girder Pair": girder_pair,
-                    "Vz_i (kN)":   round(vz_l_kn, 4),
-                    "Vz_j (kN)":   round(vz_r_kn, 4),
-                    "F_diag (kN)": resolved["F_diag_kN"],
-                    "F_chord (kN)": resolved["F_chord_kN"],
-                })
-
-        return pd.DataFrame(rows)
+        for name, (_, braces) in governing_states(diagrams).items():
+            if braces is None:
+                raise ValueError(f"{name}: the analyzer gave no brace forces for this load state")
+            if load_case_filter and load_case_filter not in name:
+                continue
+            for pair in range(engine.bridge_input.girders.count - 1):
+                diagonals = braces[[index[member] for member in index if member[0] == pair and member[1] in stations and member[2] in DIAGONALS]]
+                chords = braces[[index[member] for member in index if member[0] == pair and member[1] in stations and member[2] in CHORDS]]
+                for pick in (np.max, np.min):
+                    rows.append({"LoadCase": name, "Girder Pair": pair_name(pair), "Vz_i (kN)": np.nan, "Vz_j (kN)": np.nan,
+                                 "F_diag (kN)": float(pick(diagonals)) if diagonals.size else np.nan,
+                                 "F_chord (kN)": float(pick(chords)) if chords.size else np.nan})
+        return pd.DataFrame(rows, columns=["LoadCase", "Girder Pair", "Vz_i (kN)", "Vz_j (kN)", "F_diag (kN)", "F_chord (kN)"])
 
     def get_critical_forces(self, forces_dict: Optional[dict] = None) -> pd.DataFrame:
         """
@@ -743,87 +475,17 @@ class CrossBracingForces:
                 })
         return pd.DataFrame(rows)
 
-    def get_design_forces_dict(self) -> dict:
-        """
-        Design forces per girder pair — both tension and compression reported
-        separately because compression governs buckling independently of magnitude.
-
-        Brace type, chords, and geometry are independent per girder pair (e.g.
-        G1-G2 can be K-Bracing while G2-G3 is X-Bracing), so those fields are
-        dicts keyed by girder pair rather than a single bridge-wide value.
-
-        Returns
-        -------
-        dict::
-
-            {
-                "brace_type":   {"G1-G2": "K"|"X", ...},
-                "top_chord":    {"G1-G2": bool, ...},
-                "bottom_chord": {"G1-G2": bool, ...},
-                "geometry":     {"G1-G2": { ... }, ...},
-                "pairs": {
-                    "G1-G2": {
-                        "diag_tension_kN":          float or None,
-                        "diag_tension_gov_lc":      str   or None,
-                        "diag_compression_kN":      float or None,
-                        "diag_compression_gov_lc":  str   or None,
-                        "chord_tension_kN":         float or None,
-                        "chord_tension_gov_lc":     str   or None,
-                        "chord_compression_kN":     float or None,
-                        "chord_compression_gov_lc": str   or None,
-                    },
-                    ...
-                },
-            }
-        """
-        df = self.compute_panel_forces()
-        if df.empty:
-            return {}
-
-        diag_col  = "F_diag (kN)"
-        chord_col = "F_chord (kN)"
-        # 0.005 kN = 5 N minimum — ensures round(..., 3) never produces 0.0
-        _tol = 5e-3
-
-        pairs: dict = {}
-        brace_type: dict = {}
-        top_chord: dict = {}
-        bottom_chord: dict = {}
-        geometry: dict = {}
-        for pair, grp in df.groupby("Girder Pair"):
-            # F_diag and F_chord are proportional (same Vz_i), so idxmax/idxmin on
-            # F_diag gives the governing LC for both diag and chord simultaneously.
-            idx_t = grp[diag_col].idxmax()
-            idx_c = grp[diag_col].idxmin()
-
-            tens_diag  = float(grp.loc[idx_t, diag_col])
-            comp_diag  = float(grp.loc[idx_c, diag_col])
-            tens_chord = float(grp.loc[idx_t, chord_col])
-            comp_chord = float(grp.loc[idx_c, chord_col])
-
-            pairs[pair] = {
-                "diag_tension_kN":          round(tens_diag,       3) if tens_diag  >  _tol else None,
-                "diag_tension_gov_lc":      str(grp.loc[idx_t, "LoadCase"]) if tens_diag  >  _tol else None,
-                "diag_compression_kN":      round(abs(comp_diag),  3) if comp_diag  < -_tol else None,
-                "diag_compression_gov_lc":  str(grp.loc[idx_c, "LoadCase"]) if comp_diag  < -_tol else None,
-                "chord_tension_kN":         round(tens_chord,      3) if tens_chord >  _tol else None,
-                "chord_tension_gov_lc":     str(grp.loc[idx_t, "LoadCase"]) if tens_chord >  _tol else None,
-                "chord_compression_kN":     round(abs(comp_chord), 3) if comp_chord < -_tol else None,
-                "chord_compression_gov_lc": str(grp.loc[idx_c, "LoadCase"]) if comp_chord < -_tol else None,
-            }
-
-            cfg = self._get_pair_config(pair)
-            brace_type[pair]   = cfg["brace_type"]
-            top_chord[pair]    = cfg["top_chord"]
-            bottom_chord[pair] = cfg["bottom_chord"]
-            geometry[pair]     = self.get_brace_geometry_info(pair)
-
+    # The parent's per-pair configuration and geometry, with the analyzer's governing forces.
+    def get_design_forces_dict(self):
+        engine = self.bridge.grillage_model
+        pairs = [pair_name(k) for k in range(engine.bridge_input.girders.count - 1)]
+        configs = {pair: self._get_pair_config(pair) for pair in pairs}
         return {
-            "brace_type":   brace_type,
-            "top_chord":    top_chord,
-            "bottom_chord": bottom_chord,
-            "geometry":     geometry,
-            "pairs":        pairs,
+            "brace_type": {pair: configs[pair]["brace_type"] for pair in pairs},
+            "top_chord": {pair: configs[pair]["top_chord"] for pair in pairs},
+            "bottom_chord": {pair: configs[pair]["bottom_chord"] for pair in pairs},
+            "geometry": {pair: self.get_brace_geometry_info(pair) for pair in pairs},
+            "pairs": {pair_name(k): pair_forces(engine, k, intermediate_stations(engine)) for k in range(len(pairs))},
         }
 
     def get_brace_geometry_info(self, girder_pair: str) -> dict:
@@ -843,9 +505,10 @@ class CrossBracingForces:
             "depth_ratio":       self.depth_ratio,
         }
 
-    def get_crossbracing_count(self) -> int:
-        """Return the number of cross-bracing panels in result_data."""
-        return len(self.bridge.result_data.get("crossbracings", []))
+    # Intermediate panels in the analyzer model, one per pair at each station between the supports.
+    def get_crossbracing_count(self):
+        engine = self.bridge.grillage_model
+        return len(intermediate_stations(engine)) * (engine.bridge_input.girders.count - 1)
 
     def run_member_designs(
         self,
@@ -1328,19 +991,10 @@ _ED_BOTTOM_CHORD_PROP_KEYS = make_prop_keys(
 
 # ===========================================================================
 class EndDiaphragmForces:
-    """
-    Force analysis for X/K-type Cross-Bracing end diaphragms, envelope-based
-    over the girder-pair's edge elements (support elements at the abutment).
+    """End diaphragm design forces from the analyzer's brace members on both support lines."""
 
-    Mirrors CrossBracingForces' geometry (Step 2) and force-resolution
-    (Step 4) rules, but reads Vz_i from the edge elements adjacent to each
-    girder pair (``pair_to_elements``) rather than from cross-bracing chains,
-    since end diaphragms sit on the support line, not mid-span panels.
-    """
-
-    def __init__(self, bridge, pair_to_elements: dict, depth_ratio: float = 0.85):
+    def __init__(self, bridge, depth_ratio: float = 0.85):
         self.bridge = bridge
-        self.pair_to_elements = pair_to_elements
         self.depth_ratio = depth_ratio
 
     def compute_geometry(self, brace_type: str) -> dict:
@@ -1356,68 +1010,11 @@ class EndDiaphragmForces:
         geom = brace_geometry(D, s, brace_type, h_val=h)
         return {"D": D, "s": s, **geom}
 
-    def get_pair_forces(self, girder_pair: str, cos_alpha: float) -> dict:
-        """
-        Envelope diagonal/chord tension & compression (kN) over all load cases
-        for one girder pair's edge elements. Same resolution rule as
-        CrossBracingForces._resolve_forces: F_diag = Vz_i / cos(alpha),
-        F_chord = Vz_i.
-        """
-        elements = self.pair_to_elements.get(girder_pair, [])
-        result_data = self.bridge.result_data
-
-        diag_tens_max = 0.0
-        diag_comp_max = 0.0
-        chord_tens_max = 0.0
-        chord_comp_max = 0.0
-        diag_tens_lc = None
-        diag_comp_lc = None
-        chord_tens_lc = None
-        chord_comp_lc = None
-        _tol = 0.005
-
-        for lc in result_data["loadcases"]:
-            lc_str = str(lc)
-            # Envelope pseudo cases copy the governing combination's values;
-            # skip them so they can't steal the governing-LC label here.
-            if lc_str.startswith("Envelope"):
-                continue
-            for m in elements:
-                m_key = m
-                lc_forces = result_data["forces"].get(lc_str, {})
-                if m_key not in lc_forces and int(m_key) in lc_forces:
-                    m_key = int(m_key)
-                if m_key not in lc_forces:
-                    continue
-                vz_i = lc_forces[m_key].get("Vz_i")
-                if vz_i is None:
-                    continue
-                vz_kn = vz_i / 1000.0
-                f_diag, f_chord = resolve_diag_chord_force(vz_kn, cos_alpha)
-
-                if f_diag > diag_tens_max:
-                    diag_tens_max = f_diag
-                    diag_tens_lc = lc_str
-                if f_chord > chord_tens_max:
-                    chord_tens_max = f_chord
-                    chord_tens_lc = lc_str
-                if f_diag < diag_comp_max:
-                    diag_comp_max = f_diag
-                    diag_comp_lc = lc_str
-                if f_chord < chord_comp_max:
-                    chord_comp_max = f_chord
-                    chord_comp_lc = lc_str
-
-        return {
-            "diag_tension_kN": round(diag_tens_max, 3) if diag_tens_max > _tol else None,
-            "diag_tension_gov_lc": diag_tens_lc if diag_tens_max > _tol else None,
-            "diag_compression_kN": round(abs(diag_comp_max), 3) if diag_comp_max < -_tol else None,
-            "diag_compression_gov_lc": diag_comp_lc if diag_comp_max < -_tol else None,
-            "chord_tension_kN": round(chord_tens_max, 3) if chord_tens_max > _tol else None,
-            "chord_tension_gov_lc": chord_tens_lc if chord_tens_max > _tol else None,
-            "chord_compression_kN": round(abs(chord_comp_max), 3) if chord_comp_max < -_tol else None,
-            "chord_compression_gov_lc": chord_comp_lc if chord_comp_max < -_tol else None,
-        }
+    # The analyzer's governing forces over both ends; cos α is unused because the analyzer's forces are already along each member.
+    def get_pair_forces(self, girder_pair, cos_alpha):
+        engine = self.bridge.grillage_model
+        pair_index = int(girder_pair.split("-")[0].removeprefix("G")) - 1
+        return pair_forces(engine, pair_index, end_stations(engine))
 
     def design(self) -> dict:
         """
@@ -1434,45 +1031,6 @@ class EndDiaphragmForces:
         if not bridge.result_data:
             print("[EndDiaphragm] No analysis results available — skipping.")
             return {}
-
-        model = bridge.grillage_model.model
-        if not model:
-            print("[EndDiaphragm] No analysis grillage model available — skipping.")
-            return {}
-
-        # 1. Map support element IDs (start and end edges) to adjacent girder pairs
-        start_elements = [str(e) for e in model.get_element(member="start_edge", options="elements")]
-        end_elements = [str(e) for e in model.get_element(member="end_edge", options="elements")]
-        all_edge_elements = start_elements + end_elements
-
-        girders = bridge.result_data.get("girders", {})
-        girder_node_sets = {
-            g_name: set(g_data.get("nodes", []))
-            for g_name, g_data in girders.items()
-        }
-
-        def _find_girder(node) -> str | None:
-            for g_name, node_set in girder_node_sets.items():
-                if node in node_set:
-                    return g_name
-            return None
-
-        pair_to_elements = {}
-        for m in all_edge_elements:
-            m_key = m
-            if m_key not in bridge.result_data.get("members", {}) and int(m_key) in bridge.result_data.get("members", {}):
-                m_key = int(m_key)
-            if m_key not in bridge.result_data.get("members", {}):
-                continue
-            n1, n2 = bridge.result_data["members"][m_key]
-            g1 = _find_girder(n1)
-            g2 = _find_girder(n2)
-            if g1 and g2 and g1 != g2:
-                idx1 = girders[g1].get("index", 0)
-                idx2 = girders[g2].get("index", 0)
-                pair = f"{g1}-{g2}" if idx1 <= idx2 else f"{g2}-{g1}"
-                pair_to_elements.setdefault(pair, []).append(m)
-        self.pair_to_elements = pair_to_elements
 
         # 2. Key mapping function for end diaphragm details
         def make_pair_key(key: str, pair_id: str) -> str:

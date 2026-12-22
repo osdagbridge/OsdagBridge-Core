@@ -761,6 +761,10 @@ class DemandEnvelope:
     # Used when the analysis supplies the split (the analyzer does; ospgrillage's dead/live cases are not split by
     # stage yet); None keeps the whole moment on the short-term composite section, as before.
     M_sls_stages_kNm: Optional[dict] = None
+    # SLS stress-check candidates, one per combination: {"combination", "M_sls_kNm", "M_sls_stages_kNm", "thermal_MPa"}, where
+    # thermal_MPa is {case: {"slab_top", "rebar", "steel_top", "steel_bottom"}} in MPa (tension positive), already times the
+    # combination's thermal factor. The worst candidate governs; None keeps the single M_sls check.
+    sls_candidates: Optional[list] = None
     # LC type — governs which checks are applicable (see DCREngine._*_TYPES sets).
     # "" = aggregate envelope (all applicable checks run); typed = per-LC run with scoped checks.
     # Values: "ULS" | "SLS_frequent" | "SLS" | "DL_LL" | "live_only" | "individual" | ""
@@ -1271,6 +1275,7 @@ class IRC22CapacityCalculator:
         V_sls_kN: float,
         comp_props: dict = None,
         stages_kNm: Optional[dict] = None,
+        thermal_MPa: Optional[dict] = None,
     ) -> dict:
         """
         IRC 22:2015 Cl.604.3.1 — Actual SLS stress calculation and limit checks.
@@ -1337,6 +1342,13 @@ class IRC22CapacityCalculator:
         else:
             # Whole moment on the short-term composite section.
             sigma_c, sigma_rebar, f_top, fbt = fibre_stresses(M_sls_kNm, short)
+        if thermal_MPa:
+            # IRC:6 cl. 215.3 / Fig. 16b primary stresses (tension positive) added to the moment's, which are compression positive
+            # at the slab top, rebar and steel top and tension positive at the steel bottom
+            sigma_c -= thermal_MPa["slab_top"]
+            sigma_rebar -= thermal_MPa["rebar"]
+            f_top -= thermal_MPa["steel_top"]
+            fbt += thermal_MPa["steel_bottom"]
         sigma_rebar = max(sigma_rebar, 0.0)   # tension = positive
         fbc = abs(f_top)                      # stress at top steel fibre (M_sls > 0 here, so the original M·|y|/I)
 
@@ -1392,6 +1404,33 @@ class IRC22CapacityCalculator:
             "clause"             : lim["clause"],
             "source"             : "IRC22_2014",
         }
+
+    # The SLS stress check of every candidate combination, each without thermal stresses and with each thermal case (a variable
+    # load that relieves is ignored, IRC:6 Annex B para 3 ii). Concrete, rebar and steel are separate checks, so each takes its own
+    # worst; the result is the steel's worst case with the concrete and rebar worsts put in, each naming where it came from.
+    def compute_worst_sls_stresses(self, beff_mm, candidates, V_sls_kN, comp_props=None):
+        checks = {"concrete": ("sigma_c_MPa", "sigma_c_limit_MPa", "concrete_ok"),
+                  "rebar": ("sigma_rebar_MPa", "sigma_rebar_limit_MPa", "rebar_ok"),
+                  "steel": ("fe_max_MPa", "sigma_steel_limit_MPa", "steel_ok")}
+        worst = {}
+        for candidate in candidates:
+            for case, thermal in [(None, None), *candidate["thermal_MPa"].items()]:
+                result = self.compute_sls_stresses(beff_mm=beff_mm, M_sls_kNm=candidate["M_sls_kNm"], V_sls_kN=V_sls_kN,
+                                                   comp_props=comp_props, stages_kNm=candidate["M_sls_stages_kNm"], thermal_MPa=thermal)
+                if result.get("skipped"):
+                    continue
+                result.update(combination=candidate["combination"], thermal_case=case)
+                for check, (stress, limit, _) in checks.items():
+                    if check not in worst or result[stress] / result[limit] > worst[check][stress] / worst[check][limit]:
+                        worst[check] = result
+        if not worst:
+            return {"skipped": True, "reason": "No SLS moment in any candidate combination."}
+        governing = dict(worst["steel"])
+        for check, keys in checks.items():
+            governing.update({key: worst[check][key] for key in keys})
+            governing[f"{check}_combination"] = worst[check]["combination"]
+            governing[f"{check}_thermal_case"] = worst[check]["thermal_case"]
+        return governing
 
     # IRC 22:2015 Cl.606.9 — limiting spacing of shear connectors.
     def compute_stud_spacing_limits(                                     
@@ -2071,6 +2110,7 @@ class IRC22CapacityCalculator:
         provided_stud_spacing_mm: float = None,
         lc_name: Optional[str] = None,   # per-load-case run → stiffener combined checks use only this LC
         M_sls_stages_kNm: Optional[dict] = None,   # M_sls split steel / long-term / short-term, when the analysis supplies it
+        sls_candidates: Optional[list] = None,     # per-combination SLS checks with thermal stresses (DemandEnvelope.sls_candidates)
     ) -> CapacityResults:
         results = CapacityResults()
         results.source = "IRC22_2014"
@@ -2251,13 +2291,16 @@ class IRC22CapacityCalculator:
         results.details["stud_detailing"] = detailing
 
         # 14. SLS actual stress checks (Cl.604.3.1) — only when M_sls_kNm provided.
-        sls_actual = self.compute_sls_stresses(              
-            beff_mm=results.beff_mm,
-            M_sls_kNm=M_sls_kNm,
-            V_sls_kN=V_sls_kN,
-            comp_props=comp_props,
-            stages_kNm=M_sls_stages_kNm,
-        )
+        if sls_candidates:
+            sls_actual = self.compute_worst_sls_stresses(results.beff_mm, sls_candidates, V_sls_kN, comp_props)
+        else:
+            sls_actual = self.compute_sls_stresses(
+                beff_mm=results.beff_mm,
+                M_sls_kNm=M_sls_kNm,
+                V_sls_kN=V_sls_kN,
+                comp_props=comp_props,
+                stages_kNm=M_sls_stages_kNm,
+            )
         results.details["sls_actual_stresses"] = sls_actual
         if not sls_actual.get("skipped"):                    
             results.sigma_c_actual_MPa    = sls_actual["sigma_c_MPa"]      
@@ -3531,6 +3574,7 @@ def _compute_per_lc_dcr(
             Vr_kN=lc_d.Vr_kN,
             lc_name=str(lc_name),
             M_sls_stages_kNm=lc_d.M_sls_stages_kNm,
+            sls_candidates=lc_d.sls_candidates,
         )
         lc_engine = DCREngine(lc_d, lc_cap)
         lc_engine.run_all_checks()
@@ -3765,6 +3809,7 @@ def run_design_check(
             V_sls_kN=g_demand.V_sls_kN,
             Vr_kN=g_demand.Vr_kN,
             M_sls_stages_kNm=g_demand.M_sls_stages_kNm,
+            sls_candidates=g_demand.sls_candidates,
         )
         g_engine = DCREngine(g_demand, g_cap)
         g_engine.run_all_checks()

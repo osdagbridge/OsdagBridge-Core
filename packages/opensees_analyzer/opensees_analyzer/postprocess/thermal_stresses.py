@@ -4,7 +4,6 @@ from opensees_analyzer.irc6.irc_constants import THERMAL_EXPANSION_PER_C
 from opensees_analyzer.utils.constants import SHORT_TERM
 
 LAYERS_PER_PLATE = 40
-NOTHING_BEYOND_THE_PROFILE_C = 0.0
 
 
 class ThermalStresses:
@@ -60,7 +59,7 @@ def primary_stresses(layers, profile, alpha_per_c=THERMAL_EXPANSION_PER_C):
     depths_m = np.array([depth_m for depth_m, _, _ in layers])
     stiffness = np.array([area_m2 * modulus_kpa for _, area_m2, modulus_kpa in layers])
     profile_depths_m, profile_c = zip(*profile, strict=True)
-    free_strain = alpha_per_c * np.interp(depths_m, profile_depths_m, profile_c, right=NOTHING_BEYOND_THE_PROFILE_C)
+    free_strain = alpha_per_c * np.interp(depths_m, profile_depths_m, profile_c)  # below the profile: its last value
     balance = np.array([[stiffness.sum(), (stiffness * depths_m).sum()], [(stiffness * depths_m).sum(), (stiffness * depths_m ** 2).sum()]])
     pulled = np.array([(stiffness * free_strain).sum(), (stiffness * free_strain * depths_m).sum()])
     at_top, per_metre = np.linalg.solve(balance, pulled)
