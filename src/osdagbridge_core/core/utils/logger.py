@@ -10,6 +10,11 @@ from osdagbridge_core.core.utils.common import KEY_SD_VERDICT, KEY_DD_VERDICT
 log = logging.getLogger("osdagbridge_core")
 _SEP = "-" * 25
 
+
+class AnalysisCancelledError(RuntimeError):
+    """Raised when the user cancels an active analysis/design run."""
+
+
 class BridgeLogger:
     """
     Singleton logger callback bridge for the plate-girder design pipeline.
@@ -305,6 +310,17 @@ class BridgeLogger:
         self._emit(f"[{self._ts()}] {'=' * 65}", "error")
         self._blank()
 
+    def analysis_cancelled(self, reason: str = "Analysis cancelled by user.") -> None:
+        """Print the final cancellation banner (distinct from analysis_failed)."""
+        elapsed = time.time() - self._start_time
+        self._blank()
+        self._emit(f"[{self._ts()}] {_SEP} ANALYSIS CANCELLED {_SEP}", "warning")
+        self._emit(f"[{self._ts()}]   REASON  .. : {reason}", "warning")
+        self._emit(f"[{self._ts()}]   ELAPSED .. : {elapsed:.2f} [SEC]", "warning")
+        self._emit(f"[{self._ts()}]   OsdagBridge [CANCELLED] :========== End Of Design ==========", "warning")
+        self._emit(f"[{self._ts()}] {'=' * 65}", "warning")
+        self._blank()
+
     def stage_start(self, stage: str) -> None:
         idx = next((i for i, (sid, name) in enumerate(self.STAGE_MAP) if sid == stage), -1)
         name = self._stage_name(stage)
@@ -353,13 +369,16 @@ class BridgeLogger:
     def cancel(self) -> None:
         self._cancelled = True
 
+    def reset_cancel(self) -> None:
+        self._cancelled = False
+
     def check_cancel(self) -> None:
         if any(poller() for poller in list(self._cancel_pollers)):
             self._cancelled = True
             
         if self._cancelled:
             self._cancelled = False
-            raise RuntimeError("Analysis cancelled by user")
+            raise AnalysisCancelledError("Analysis cancelled by user")
 
     def _stage_name(self, stage: str) -> str:
         for sid, name in self.STAGE_MAP:
