@@ -194,6 +194,7 @@ def brace_members(bridge, model, corners, k, n):
     return members
 
 NEAR_LONGITUDINAL_AND_TRANSVERSE_BEARING = (1, 0, 1, 0, 0, 0)
+NEAR_LONGITUDINAL_BEARING = (1, 0, 0, 0, 0, 0)
 FAR_TRANSVERSE_BEARING = (0, 0, 1, 0, 0, 0)
 UNUSED_TRUSS_ROTATIONS = (0, 0, 0, 1, 1, 1)
 
@@ -212,13 +213,15 @@ def tie_braces_to_girders(bridge, mesh, girder_nodes, bottom_brace_nodes, top_br
             backend.rigid_beam(girder_nodes[k, i], bottom_brace_nodes[k, n])
             backend.rigid_beam(girder_nodes[k, i], top_brace_nodes[k, n])
 
-# vertical springs everywhere, with only three horizontal rigid-body restraints
+# vertical springs everywhere; every girder held along the span at the near end, and the centre girder (girder (count - 1) // 2)
+# also held across at both ends, so the deck expands freely along the span from the near end and across from the centre girder
 def support_the_girders(bridge, mesh, girder_nodes, first_free_node_tag, first_free_element_tag):
     backend.elastic_material(BEARING_MATERIAL, BEARING_VERTICAL_STIFFNESS_KN_PER_M)
     near_end = 0
     far_end = mesh.stations_along_span - 1
     fixed_girder = (bridge.girders.count - 1) // 2
-    backend.fix_node(girder_nodes[fixed_girder, near_end], *NEAR_LONGITUDINAL_AND_TRANSVERSE_BEARING)
+    for k in range(bridge.girders.count):
+        backend.fix_node(girder_nodes[k, near_end], *(NEAR_LONGITUDINAL_AND_TRANSVERSE_BEARING if k == fixed_girder else NEAR_LONGITUDINAL_BEARING))
     backend.fix_node(girder_nodes[fixed_girder, far_end], *FAR_TRANSVERSE_BEARING)
     bearings = {}
     for k in range(bridge.girders.count):
@@ -237,20 +240,6 @@ def tie_k_braces_to_girders(mesh, girder_nodes, k_brace_nodes):
         i = station_at(mesh.length_mesh_m, mesh.brace_lines_m[n])
         backend.equal_dofs(girder_nodes[k, i], tag, LONGITUDINAL_DOF)
         backend.fix_node(tag, *UNUSED_TRUSS_ROTATIONS)
-
-# internal links stabilize bare-steel axial modes without chained rigid-link constraints
-def tie_steel_girder_translations(bridge, girders, girder_nodes):
-    fixed_girder = (bridge.girders.count - 1) // 2
-    axial_stiffness = bridge.steel.elastic_modulus_kpa * girders[fixed_girder].area_m2 / bridge.span_m
-    backend.elastic_material(STEEL_TRANSLATION_MATERIAL, axial_stiffness)
-    tag = max(backend.element_tags()) + 1
-    for k in range(bridge.girders.count):
-        if k != fixed_girder:
-            backend.add_link(tag, girder_nodes[fixed_girder, 0], girder_nodes[k, 0],
-                        STEEL_TRANSLATION_MATERIAL, LONGITUDINAL_DOF,
-                        1.0, 0.0, 0.0, 0.0, 1.0, 0.0)
-            tag += 1
-
 
 class BridgeModel:
     # the built OpenSees model: bridge, mesh, girder and every node and element tag
@@ -316,8 +305,6 @@ def build_bridge_model(bridge, load_duration=SHORT_TERM, composite=True):
     tie_braces_to_girders(bridge, mesh, girder_nodes, bottom_brace_nodes, top_brace_nodes)
     tie_k_braces_to_girders(mesh, girder_nodes, k_brace_nodes)
     model.brace_elements.update(build_bracing(bridge, mesh, model))
-    if not composite:
-        tie_steel_girder_translations(bridge, girders, girder_nodes)
     model.bearings = support_the_girders(bridge, mesh, girder_nodes, max(backend.node_tags()) + 1, max(backend.element_tags()) + 1)
     if composite:
         model.slab_moments = SlabShare(model, ABOUT_THE_TRANSVERSE_AXIS)

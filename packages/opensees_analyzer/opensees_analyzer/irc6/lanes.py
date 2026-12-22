@@ -21,7 +21,6 @@ from opensees_analyzer.irc6.irc_constants import (
     FOOTWAY_WIDTH_FACTOR_BASE_M,
     FOOTWAY_WIDTH_FACTOR_DIVISOR,
     FOOTWAY_WIDTH_MATTERS_ABOVE_SPAN_M,
-    KERB_CARRIES_FOOTWAY_LOAD_FROM_M,
     LANE_REDUCTION_BY_LANE_COUNT,
     LANE_REDUCTION_FOR_FOUR_OR_MORE_LANES,
     MOST_70R_VEHICLES_DRAWN,
@@ -38,7 +37,7 @@ from opensees_analyzer.irc6.irc_constants import (
 )
 from opensees_analyzer.errors import NoAdmissibleArrangementError
 from opensees_analyzer.helpers import where_a_load_hurts
-from opensees_analyzer.utils.constants import CLASS_A_LANE, KERB_PREFIX, NOTHING_THERE_M, ROUND_TO_DECIMALS, TOLERANCE_M, ZONE_70R
+from opensees_analyzer.utils.constants import CLASS_A_LANE, NOTHING_THERE_M, ROUND_TO_DECIMALS, TOLERANCE_M, ZONE_70R
 
 DESIGN_LANES_PER_70R_ZONE = 2
 DESIGN_LANES_PER_CLASS_A_LANE = 1
@@ -275,10 +274,9 @@ def footway_pressure_kpa(span_m, footway_width_m):
     width_factor = (FOOTWAY_WIDTH_FACTOR_BASE_M - footway_width_m) / FOOTWAY_WIDTH_FACTOR_DIVISOR
     return long_span_kpa * width_factor
 
-# every strip carrying the footway live load: footways, and kerbs 0.75 m or wider (clause 206.2)
+# every strip carrying the footway live load
 def footway_live_load_strips(cross_section):
-    wide_kerbs = [strip for strip in cross_section.strips if strip.name.startswith(KERB_PREFIX) and strip.width_m >= KERB_CARRIES_FOOTWAY_LOAD_FROM_M - TOLERANCE_M]
-    return sorted(cross_section.footways() + wide_kerbs, key=lambda strip: strip.z_from_m)
+    return sorted(cross_section.footways(), key=lambda strip: strip.z_from_m)
 
 
 # each strip carrying footway live load, with its pressure: 5 kN/m2 with no span reduction where crowd load is considered (206.1, 206.3)

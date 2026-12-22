@@ -2,7 +2,7 @@ import numpy as np
 from opensees_analyzer.solver import backend
 from opensees_analyzer.postprocess.result_dataset import merge_datasets, result_dataset
 from opensees_analyzer.builder.assembly import BEARING_VERTICAL_STIFFNESS_KN_PER_M, VERTICAL_DOF, build_bridge_model
-from opensees_analyzer.loads.dead_loads import steel_self_weight_load, superimposed_dead_load, surfacing_load, wet_slab_load
+from opensees_analyzer.loads.dead_loads import slab_load, steel_self_weight_load, superimposed_dead_load, surfacing_load
 from opensees_analyzer.utils.constants import (
     DEAD,
     SURFACING,
@@ -181,13 +181,13 @@ def sum_of(girder_forces):
     )
 
 
-# un-propped dead load: girders and bracing, then the wet slab, on the bare steel; then SIDL and surfacing on the long-term composite deck
+# un-propped dead load: girders and bracing, then the slab at its hardened unit weight, on the bare steel; then SIDL and surfacing on the long-term composite deck
 def dead_load_forces(bridge):
     stages = {}
     brace_stages = {}
     datasets = []
     steel = build_bridge_model(bridge, composite=False)
-    for name, load_case in ((STEEL_SELF_WEIGHT, steel_self_weight_load(steel)), (WET_SLAB, wet_slab_load(steel))):
+    for name, load_case in ((STEEL_SELF_WEIGHT, steel_self_weight_load(steel)), (WET_SLAB, slab_load(steel))):
         stages[name] = analyze_load_case(steel, load_case)
         brace_stages[name] = brace_forces(steel)
         datasets.append(result_dataset(steel, f"dead, {name}"))

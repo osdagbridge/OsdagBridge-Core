@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from opensees_analyzer.builder.assembly import build_bridge_model
-from opensees_analyzer.loads.dead_loads import steel_self_weight_load, superimposed_dead_load, wet_slab_load
+from opensees_analyzer.loads.dead_loads import slab_load, steel_self_weight_load, superimposed_dead_load, wet_slab_load
 from opensees_analyzer.models.bridge import Bracing, BridgeInput, DeckSlab
 from opensees_analyzer.postprocess.girder_response import analyze_load_case, dead_load_forces
 
@@ -53,6 +53,17 @@ def test_the_construction_stage_puts_down_the_whole_slab():
     assert on_the_nodes_kn + on_the_elements_kn == pytest.approx(slab_kn + steel_kn, rel=0.01)
 
 
+def test_the_permanent_slab_weighs_without_the_wet_concrete_extra():
+    """The +1 kN/m3 of Amendment 10 is for wet concrete: the slab's permanent dead load is at its hardened unit weight."""
+    bridge = _bridge()
+    model = build_bridge_model(bridge, composite=False)
+    permanent_kn = -sum(fy for _, _, fy, *_ in slab_load(model).nodal_loads)
+    wet_kn = -sum(fy for _, _, fy, *_ in wet_slab_load(model).nodal_loads)
+
+    assert permanent_kn == pytest.approx(SLAB_UNIT_WEIGHT_KN_M3 * bridge.deck.thickness_m * bridge.width_m() * SPAN_M, rel=1e-9)
+    assert wet_kn - permanent_kn == pytest.approx(1.0 * bridge.deck.thickness_m * bridge.width_m() * SPAN_M, rel=1e-9)
+
+
 def test_surfacing_goes_on_the_composite_deck():
     bridge = _bridge()
     model = build_bridge_model(bridge)
@@ -81,11 +92,11 @@ def test_surfacing_is_kept_apart_for_its_own_factor():
 
 
 def test_superimposed_load_puts_down_exactly_what_the_strips_carry():
-    """Footpath kN/m2 over each footpath strip; kerb and median kN/m along each strip, over the whole span."""
+    """Footpath kN/m2 over each footpath strip; median kN/m along its strip, over the whole span."""
     bridge = _bridge()
     model = build_bridge_model(bridge)
     added = bridge.added_dead_loads
-    per_metre_kn = {"kerb": added.kerb_kn_per_m, "median": added.median_kn_per_m}
+    per_metre_kn = {"median": added.median_kn_per_m}
     expected_kn = sum(strip.width_m * SPAN_M * added.footpath_kpa for strip in CROSS_SECTION.footways())
     expected_kn += sum(SPAN_M * per_metre_kn.get(strip.name.split("_")[0], 0.0) for strip in CROSS_SECTION.strips)
 
@@ -117,7 +128,7 @@ def test_a_line_load_sits_on_its_strip_centre():
     """A median line load is shared only onto the deck nodes either side of the median's centre line."""
     from opensees_analyzer.models.bridge import AddedDeadLoads
 
-    bridge = BridgeInput(**{**_bridge().__dict__, "added_dead_loads": AddedDeadLoads(0.0, 0.0, 10.0, 0.0, 0.0)})
+    bridge = BridgeInput(**{**_bridge().__dict__, "added_dead_loads": AddedDeadLoads(0.0, 10.0, 0.0, 0.0)})
     model = build_bridge_model(bridge)
     median = next(strip for strip in CROSS_SECTION.strips if strip.name == "median")
     centre_m = (median.z_from_m + median.z_to_m) / 2
@@ -133,4 +144,4 @@ def test_a_load_for_a_strip_the_deck_does_not_have_is_refused():
     from opensees_analyzer.models.bridge import AddedDeadLoads
 
     with pytest.raises(ValueError, match="crash_barrier"):
-        BridgeInput(**{**_bridge().__dict__, "added_dead_loads": AddedDeadLoads(3.6, 3.24, 3.6, 6.54, 0.0)})
+        BridgeInput(**{**_bridge().__dict__, "added_dead_loads": AddedDeadLoads(3.6, 3.6, 6.54, 0.0)})

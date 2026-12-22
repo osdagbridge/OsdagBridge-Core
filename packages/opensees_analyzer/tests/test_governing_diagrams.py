@@ -37,8 +37,9 @@ def test_every_governing_diagram_reproduces_its_design_value(values):
         assert diagram.governing is values.girders.girders[girder][response][limit_state][adverse]
         forces = diagram.forces[girder]
         station = list(forces.stations_m).index(diagram.governing.at_m)
+        # the edge girders' footway patches, replayed as nodal loads, land a newton or so off the surface value (1.5e-6 relative)
         assert response_at(forces, response, station) == pytest.approx(
-            diagram.governing.value, rel=RECIPROCITY_REL_TOLERANCE, abs=LIVE_REPLAY_ABS_TOLERANCE_KN)
+            diagram.governing.value, rel=RECIPROCITY_REL_TOLERANCE, abs=LIVE_MOMENT_REPLAY_ABS_TOLERANCE_KN_M)
 
 
 # each critical live arrangement solved along the span gives back the live response it was found for

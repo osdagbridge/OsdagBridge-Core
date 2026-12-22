@@ -112,7 +112,7 @@ def test_a_crash_barrier_strip_carries_its_own_dead_load():
     from opensees_analyzer.models.bridge import AddedDeadLoads
 
     with_barriers = BridgeInput(**{**BRIDGE.__dict__, "cross_section": DeckCrossSection.from_widths({"crash_barrier_left": 0.45, "carriageway": 7.5, "crash_barrier_right": 0.45}),
-                                   "added_dead_loads": AddedDeadLoads(0.0, 0.0, 0.0, 6.54, 0.0)})
+                                   "added_dead_loads": AddedDeadLoads(0.0, 0.0, 6.54, 0.0)})
     model = build_bridge_model(with_barriers)
 
     applied_kn = -sum(fy for _, _, fy, *_ in superimposed_dead_load(model).nodal_loads)

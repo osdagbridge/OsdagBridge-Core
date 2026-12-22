@@ -115,34 +115,40 @@ def rigid_barrier_with_railing_area(railing):
 
 # ─── Dead load ───────────────────────────────────────────────────────────────
 
-from osdagbridge_core.core.utils.codes.irc6_2017 import IRC6_2017  # noqa: E402
 
-
-def railing_dead_load_kN_m(load_kN_per_m: float | None = None) -> float:
-    """Dead load intensity for a railing (kN/m).
+def railing_dead_load_kN_m(
+    load_kN_per_m: float | None = None,
+    width_m: float = DEFAULT_RAILING_WIDTH,
+    height_m: float = KEY_RAILING_MIN_HEIGHT[0] / 1000.0,
+    unit_weight_kN_m3: float = DEFAULT_CONCRETE_DENSITY,
+) -> float:
+    """Self weight of a railing (kN/m).
 
     Parameters
     ----------
     load_kN_per_m : float, optional
-        User-specified railing self-weight per unit length (kN/m). When
-        ``None`` the IRC 6:2017 Cl.206.5 default is used
-        (cl_206_5_railing_load() returns kg/m, converted here to kN/m).
+        User-specified railing self-weight per unit length (kN/m), used as given.
+    width_m, height_m, unit_weight_kN_m3 : float
+        The RCC railing of IRC:5-2015 Fig. 1(a): 275 mm wide, 1.1 m high
+        (Cl. 109.7.2.3 minimum), in concrete.
 
     Returns
     -------
     float
-        Line load in kN/m.
+        Line load in kN/m: width x height x unit weight. IRC:6-2017 Cl. 206.5
+        (150 kg/m) is the design load acting on a railing, not its weight.
     """
     if load_kN_per_m is not None:
         return load_kN_per_m
-    return IRC6_2017.cl_206_5_railing_load() * 9.81 / 1000.0
+    # ponytail: solid section; Fig. 1(a) does not dimension the railing's openings, so they are not deducted (an upper bound)
+    return width_m * height_m * unit_weight_kN_m3
 
 
 def railing_load_from_inputs(additional_inputs: dict) -> float | None:
     """Extract user-specified railing load (kN/m) from the additional-inputs dict.
 
     Returns ``None`` when the key is absent, in which case
-    ``railing_dead_load_kN_m()`` will apply the IRC 6:2017 Cl.206.5 default.
+    ``railing_dead_load_kN_m()`` gives the IRC:5 Fig. 1(a) RCC railing's weight.
     """
     val = additional_inputs.get(KEY_RL_LOAD_VALUE)
     return float(val) if val is not None else None

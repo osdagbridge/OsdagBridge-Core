@@ -9,7 +9,6 @@ from opensees_analyzer.irc6.irc_constants import (
     SPECIAL_VEHICLE_TYRE_OFFSETS_M,
 )
 from opensees_analyzer.models.deck import DeckCrossSection, DeckStrip
-from opensees_analyzer.utils.constants import KERB_PREFIX
 
 TYRES_PER_AXLE = 2 * len(SPECIAL_VEHICLE_TYRE_OFFSETS_M)
 POSITIONS_ACROSS_THE_BAND = 13
@@ -49,7 +48,7 @@ def special_vehicle_on_each_carriageway(surface, cross_section, adverse, samplin
     return found
 
 
-# the deck as normal traffic sees it while the Class SV crosses carriageway k: that carriageway and the footways and kerbs beside it
+# the deck as normal traffic sees it while the Class SV crosses carriageway k: that carriageway and the footways beside it
 # take no other live load (204.5.4, Fig. 6B notes); every other carriageway keeps its traffic and footways (Fig. 6B case 4)
 def without_the_special_vehicle_carriageway(cross_section, k):
     carriageways = [strip for strip in cross_section.strips if strip.carries_traffic()]
@@ -58,7 +57,7 @@ def without_the_special_vehicle_carriageway(cross_section, k):
     for strip in cross_section.strips:
         centre_m = (strip.z_from_m + strip.z_to_m) / 2
         nearest = int(np.argmin([abs(centre_m - c) for c in centres_m]))
-        beside = strip.carries_traffic() or strip.carries_pedestrians() or strip.name.startswith(KERB_PREFIX)
+        beside = strip.carries_traffic() or strip.carries_pedestrians()
         renamed = f"{BESIDE_THE_SPECIAL_VEHICLE} ({strip.name})" if beside and nearest == k else strip.name
         strips.append(DeckStrip(renamed, strip.width_m, strip.z_from_m, strip.z_to_m))
     return DeckCrossSection(strips)

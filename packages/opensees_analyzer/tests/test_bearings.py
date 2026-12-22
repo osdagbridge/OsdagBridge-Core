@@ -19,6 +19,7 @@ from test_seismic import SITE as SEISMIC_SITE
 from test_wind import SITE as WIND_SITE
 
 HORIZONTAL_REACTION_TOLERANCE_KN = 1e-6
+NET_REACTION_TOLERANCE_KN = 1e-4
 SUPPORT_MOMENT_TOLERANCE_KN_M = 0.1
 UNIFORM_LOAD_MOMENT_TOLERANCE = 0.005
 
@@ -43,6 +44,12 @@ def horizontal_bearing_reactions(model):
     return reactions
 
 
+# held bearings may push against each other under vertical load, but their forces along and across the span add up to nothing
+def assert_no_net_horizontal_reaction(reactions):
+    for dof in (1, 3):
+        assert sum(value for (_, direction), value in reactions.items() if direction == dof) == pytest.approx(0.0, abs=NET_REACTION_TOLERANCE_KN)
+
+
 # read reactions while the loads are still active
 def solve_with_reactions(model, case):
     reactions = {}
@@ -57,7 +64,7 @@ def solve_with_reactions(model, case):
 # inspect every physical restraint, including the unused K-joint rotations
 @pytest.mark.parametrize("count", [4, 5])
 @pytest.mark.parametrize("composite", [False, True])
-def test_only_three_horizontal_bearing_dofs_are_fixed(count, composite):
+def test_every_girder_is_held_along_the_span_at_the_near_end_and_the_centre_one_across(count, composite):
     model = build_bridge_model(bearing_bridge("KT", count), composite=composite)
     middle = (count - 1) // 2
     far = model.mesh.stations_along_span - 1
@@ -66,46 +73,45 @@ def test_only_three_horizontal_bearing_dofs_are_fixed(count, composite):
     ground -= set(model.top_brace_nodes.values()) | set(model.bottom_brace_nodes.values()) | set(model.k_brace_nodes.values())
 
     assert horizontal - {(node, dof) for node in ground for dof in (1, 3)} == {
-        (model.bearings[middle, 0], 1), (model.bearings[middle, 0], 3), (model.bearings[middle, far], 3)}
+        *((model.bearings[k, 0], 1) for k in range(count)), (model.bearings[middle, 0], 3), (model.bearings[middle, far], 3)}
     assert len(ground) == 2 * count
     assert len(model.bearings) == 2 * count
     for node in model.k_brace_nodes.values():
         assert backend.fixed_dofs(node) == [4, 5, 6]
 
 
-# each construction and composite dead stage must be free of bearing restraint couples
+# each dead stage puts no net horizontal force on the bearings; the bare steel has no restraint couple at all
 @pytest.mark.parametrize("arrangement", ["XT", "KT"])
 @pytest.mark.parametrize("stage", ["steel", "wet slab", "superimposed", "surfacing"])
-def test_gravity_dead_stages_have_no_horizontal_bearing_force_or_end_moment(arrangement, stage):
+def test_gravity_dead_stages_put_no_net_horizontal_force_on_the_bearings(arrangement, stage):
     builders = {"steel": steel_self_weight_load, "wet slab": wet_slab_load,
                 "superimposed": superimposed_dead_load, "surfacing": surfacing_load}
     model = build_bridge_model(bearing_bridge(arrangement), composite=stage not in ("steel", "wet slab"), load_duration=LONG_TERM)
 
     forces, reactions = solve_with_reactions(model, builders[stage](model))
 
-    assert max(map(abs, reactions.values())) < HORIZONTAL_REACTION_TOLERANCE_KN
-    for force in forces.values():
-        np.testing.assert_allclose(force.composite_moment_kn_m[[0, -1]], 0.0, atol=SUPPORT_MOMENT_TOLERANCE_KN_M)
+    assert_no_net_horizontal_reaction(reactions)
     if not model.composite:
+        assert max(map(abs, reactions.values())) < HORIZONTAL_REACTION_TOLERANCE_KN
+        for force in forces.values():
+            np.testing.assert_allclose(force.composite_moment_kn_m[[0, -1]], 0.0, atol=SUPPORT_MOMENT_TOLERANCE_KN_M)
         links = set(backend.element_tags()) - set(model.girder_elements.values()) - set(model.brace_elements.values())
         for element in links:
             if backend.element_type(element) == "TwoNodeLink":
                 np.testing.assert_allclose(backend.element_basic_forces(element), 0.0, atol=HORIZONTAL_REACTION_TOLERANCE_KN)
 
 
-# an eccentric two-lane Class A placement must not create opposing horizontal bearing forces
+# an eccentric two-lane Class A placement puts no net horizontal force on the bearings
 @pytest.mark.parametrize("arrangement", ["XT", "KT"])
-def test_placed_class_a_has_no_horizontal_bearing_force_or_end_moment(arrangement):
+def test_placed_class_a_puts_no_net_horizontal_force_on_the_bearings(arrangement):
     model = build_bridge_model(bearing_bridge(arrangement))
     surface = InfluenceSolver(model.as_deck_model()).for_girder_composite_moment("edge moment", model.midspan_element_of_girder(0))
     critical = _lanes((5.0,), (5.0,))
     critical.wearing_course_thickness_m = model.bridge.wearing_course_thickness_m
 
-    forces, reactions = solve_with_reactions(model, live_load(model, critical, surface))
+    _, reactions = solve_with_reactions(model, live_load(model, critical, surface))
 
-    assert max(map(abs, reactions.values())) < HORIZONTAL_REACTION_TOLERANCE_KN
-    for force in forces.values():
-        np.testing.assert_allclose(force.composite_moment_kn_m[[0, -1]], 0.0, atol=SUPPORT_MOMENT_TOLERANCE_KN_M)
+    assert_no_net_horizontal_reaction(reactions)
     if model.k_brace_nodes:
         assert max(abs(backend.node_displacement(node, 1)) for node in model.k_brace_nodes.values()) > 1e-6
 

@@ -34,7 +34,9 @@ def test_the_kept_placement_has_the_worst_live_load_plus_braking():
                 assert kept >= max(totals) - 1e-9
                 if settled[adverse] is not found[adverse]:
                     moved += 1
-                    assert settled[adverse].searched is found[adverse]
+                    searched = settled[adverse].searched
+                    assert searched.response == found[adverse].response and searched.vehicles == found[adverse].vehicles
+                    assert searched.alternatives == [] and settled[adverse] not in found[adverse].alternatives
     assert moved > 0, "no member changed placement: the test proves nothing on this deck"
 
 

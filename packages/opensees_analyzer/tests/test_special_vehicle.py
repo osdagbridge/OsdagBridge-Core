@@ -24,7 +24,7 @@ from test_design_forces import BRIDGE, CROSS_SECTION, SPAN_M  # noqa: E402
 from test_golden_values import sagging_surface  # noqa: E402
 
 SINGLE = DeckCrossSection.from_widths({"footpath_left": 1.5, "kerb_left": 0.45, "carriageway_1": 7.5, "kerb_right": 0.45, "footpath_right": 1.5})
-NO_MEDIAN = AddedDeadLoads(footpath_kpa=3.6, kerb_kn_per_m=3.24, median_kn_per_m=0.0, crash_barrier_kn_per_m=0.0, railing_kn_per_m=0.0)
+NO_MEDIAN = AddedDeadLoads(footpath_kpa=3.6, median_kn_per_m=0.0, crash_barrier_kn_per_m=0.0, railing_kn_per_m=0.0)
 
 
 def test_the_vehicle_is_fig_6_and_6a():

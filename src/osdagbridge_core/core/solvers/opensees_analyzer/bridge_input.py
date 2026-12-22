@@ -101,7 +101,7 @@ def concrete_material(d):
 def added_dead_loads(d):
     return AddedDeadLoads(
         float(d[C.KEY_TS_FOOTPATH_THICKNESS]) / 1000 * float(d[C.KEY_MATERIAL_DECK_DENSITY]) if int(d[C.KEY_TS_NO_OF_FOOTPATHS]) else 0.0,
-        0.0, float(d[C.KEY_MD_LOAD]) if float(d[C.KEY_MD_WIDTH]) else 0.0,
+        float(d[C.KEY_MD_LOAD]) if float(d[C.KEY_MD_WIDTH]) else 0.0,
         float(d[C.KEY_CB_LOAD]) if float(d[C.KEY_CB_WIDTH]) else 0.0,
         # A railing strip exists only beside a footpath; OsdagBridge's layout counts it per footpath.
         float(d[C.KEY_RL_LOAD_VALUE]) if int(d[C.KEY_TS_NO_OF_FOOTPATHS]) and float(d[C.KEY_RL_WIDTH]) else 0.0)

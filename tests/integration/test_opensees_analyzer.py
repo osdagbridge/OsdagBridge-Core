@@ -13,8 +13,8 @@ from osdagbridge_core.bridge_types.plate_girder.plategirderbridge import PlateGi
 from osdagbridge_core.bridge_types.plate_girder.designer import (
     BridgeConfig, DemandEnvelope, apply_camber_to_deflections_cache)
 from osdagbridge_core.solvers.opensees_analyzer.analysis_engine import OpenSeesAnalysisEngine, temperature_report
-from osdagbridge_core.solvers.opensees_analyzer.unsupported_inputs import check_capability, simplifications
-from osdagbridge_core.solvers.opensees_analyzer.girder_demands import girder_demands, raw_deflections, sls_stages
+from osdagbridge_core.solvers.opensees_analyzer.unsupported_inputs import ACCIDENTAL_NOTE, TEMPERATURE_NOTE, check_capability, simplifications
+from osdagbridge_core.solvers.opensees_analyzer.girder_demands import girder_demands, raw_deflections, sls_stages, thermal_fibres
 from osdagbridge_core.solvers.opensees_analyzer.bridge_input import (
     added_dead_loads, brace_value, bracing, bridge_input, cross_section, analysis_gb, estimated_peak_gb, normalise_gui_bracing, with_workers_gb, worker_gb, workers_that_fit, reconcile_layout, seismic_site, temperature_site, wind_site)
 
@@ -114,7 +114,7 @@ def test_input_mapping():
     assert (mapped.mesh.element_length_m, mapped.mesh.support_element_length_m, mapped.mesh.support_zone_m,
             mapped.mesh.target_size_across_width_m) == (0.5, 0.1, 1.5, 0.15)
     assert not mapped.cross_section.crowd_load and not mapped.cross_section.congestion
-    assert vars(mapped.added_dead_loads) == {"footpath_kpa": 0.0, "kerb_kn_per_m": 0.0, "median_kn_per_m": 0.0,
+    assert vars(mapped.added_dead_loads) == {"footpath_kpa": 0.0, "median_kn_per_m": 0.0,
                                              "crash_barrier_kn_per_m": float(d[C.KEY_CB_LOAD]), "railing_kn_per_m": 0.0}
     assert [(s.name, s.width_m) for s in mapped.cross_section.strips] == [
         ("crash_barrier_left", 0.45), ("carriageway", 7.5), ("crash_barrier_right", 0.45)]
@@ -194,10 +194,10 @@ def test_unanalysed_vehicle_stops(key, value):
     assert key in str(error.value)
 
 
-# Every analyzer run states its bearing layout: the deck is held along the span at one bearing (four girders: G2's).
-BEARING_NOTE = ("The left support line is held along the span at G2's bearing only: braking and longitudinal seismic go through that "
-                "bearing, which gives G2 an end moment (the force times the bearing's depth below the girder's centroid) and its bearing "
-                "the whole longitudinal force; design that bearing and G2's end for them")
+# Every analyzer run states its bearing layout: every girder held along the span at the left support, the centre one (four girders: G2) also across.
+BEARING_NOTE = ("Every girder is held along the span at the left support and free across, except G2, which is also held across at both "
+                "supports; the right support is free along the span. Braking and longitudinal seismic are shared by the left bearings; "
+                "transverse forces go to G2's two bearings")
 
 
 # Inputs ospgrillage's analysis also ignores: the run goes ahead, and the analyzer says what it did not follow.
@@ -216,7 +216,7 @@ BEARING_NOTE = ("The left support line is held along the span at G2's bearing on
 ])
 def test_simplification_is_stated(key, value, says):
     b = prepared(supported_input())
-    assert simplifications(b) == [BEARING_NOTE]
+    assert simplifications(b) == [ACCIDENTAL_NOTE, TEMPERATURE_NOTE, BEARING_NOTE]
     b.input_dict[key] = value
     check_capability(b)
     assert any(says in note for note in simplifications(b))
@@ -258,7 +258,7 @@ def test_no_engine_option():
 def test_shear_modulus_rounding():
     b = prepared(supported_input())
     b.input_dict[C.KEY_MATERIAL_GIRDER_G] = 76.9
-    assert simplifications(b) == [BEARING_NOTE]
+    assert simplifications(b) == [ACCIDENTAL_NOTE, TEMPERATURE_NOTE, BEARING_NOTE]
     b.input_dict[C.KEY_MATERIAL_GIRDER_G] = 80.0
     assert any("Shear modulus" in note for note in simplifications(b))
 
@@ -540,8 +540,20 @@ def expected_demand(engine, g, name=None):
     expected.update(shear_combination="", shear_location="")
     if name is None:
         expected.update(shear_combination=v.combination, shear_location=f"{v.at_m} m")
+    expected["sls_candidates"] = None
     if kind != "ULS":
         expected.update(M_sls_kNm=abs(rare_m.value), V_sls_kN=abs(rare_v.value), M_sls_stages_kNm=sls_stages(values.dead, rare_m, g))
+        fibres = thermal_fibres(values, g, config)
+        # each SLS candidate carries the thermal stresses times its own combination's thermal factor (issue #94)
+        candidate = lambda value: {"combination": value.combination, "M_sls_kNm": abs(value.value), "M_sls_stages_kNm": sls_stages(values.dead, value, g),
+                                   "thermal_MPa": {case: {f: value.factors["thermal"] * mpa for f, mpa in by.items()} for case, by in fibres.items()}
+                                   if value.factors.get("thermal") else {}}
+        if name is None:
+            rare_values = [max(d.values(), key=lambda v: abs(v.value)) for n, d in values.combinations[g]["maximum composite moment"].items()
+                           if n.startswith("serviceability, rare")] + sv_values(engine, g, "maximum composite moment", rare)
+            expected["sls_candidates"] = [candidate(value) for value in rare_values]
+        else:
+            expected["sls_candidates"] = [candidate(m)]
     if kind in ("", "SLS_frequent"):
         expected.update(stress_range_MPa=values.fatigue_stresses_mpa[g]["steel bottom"].range,
                         shear_range_MPa=values.fatigue[g]["support shear"].range * 1000 / config.section.Aw)
@@ -633,8 +645,8 @@ def test_independent_dead_statics(analyzer_bridge):
     station_weight = (steel - girder) * length / bridge.bracing.station_count
     brace_x = np.linspace(0, length, bridge.bracing.station_count)
     steel_moment = girder * length ** 2 / 8 + station_weight * sum(np.minimum(brace_x, length - brace_x) / 2)
-    # IRC:6 Table 1 note as amended: wet concrete at its unit weight + 1 kN/m3
-    wet_moment = bridge.width_m() * bridge.deck.thickness_m * (bridge.concrete.unit_weight_kn_m3 + 1.0) * length ** 2 / 8
+    # the permanent slab at its hardened unit weight (the wet-concrete +1 kN/m3 is for the construction stage only)
+    wet_moment = bridge.width_m() * bridge.deck.thickness_m * bridge.concrete.unit_weight_kn_m3 * length ** 2 / 8
     for stage, expected, tolerance in (("steel self weight", steel_moment, 0.01), ("wet slab", wet_moment, 0.02)):
         forces = engine.design_values.dead.stages[stage].values()
         actual = sum(float(f.composite_moment_kn_m[np.argmin(abs(f.stations_m - length / 2))]) for f in forces)
@@ -704,11 +716,10 @@ def test_engine_boundaries(analyzer_bridge):
             data[key]
         with pytest.raises(NotImplementedError, match="not provided by OpenSees Analyzer"):
             data.get(key)
-    for name in ("dataset", "reactions", "live_load_report_values", "vehicle_load_cases_list", "self_weight_load_case"):
+    for name in ("model", "dataset", "reactions", "live_load_report_values", "vehicle_load_cases_list", "self_weight_load_case"):
         with pytest.raises(NotImplementedError, match="not provided by OpenSees Analyzer"):
             getattr(engine, name)
         assert not hasattr(engine, name)
-    assert engine.model.get_element(member="start_edge", options="elements") == []
     assert analyzer_bridge.get_results_dataset() is engine._deduplicated_results
     assert set(analyzer_bridge._load_effects_cache) == {"G1", "G2", "G3", "G4"}
     assert analyzer_bridge._lc_summary and analyzer_bridge._reaction_summary
@@ -763,25 +774,25 @@ def expected_summary(engine, pair, stations):
 
 # Intermediate cross-bracing reads only the stations between the supports, with the analyzer's member forces as they are.
 def test_cross_bracing_forces(analyzer_bridge):
-    from osdagbridge_core.solvers.opensees_analyzer.bracing_forces import AnalyzerCrossBracingForces
+    from osdagbridge_core.bridge_types.plate_girder.crossbracingforces import CrossBracingForces
     engine = analyzer_bridge.grillage_model
     last = engine.bridge_input.bracing.station_count - 1
-    forces = AnalyzerCrossBracingForces(analyzer_bridge).get_design_forces_dict()
+    forces = CrossBracingForces(analyzer_bridge).get_design_forces_dict()
     assert list(forces["pairs"]) == ["G1-G2", "G2-G3", "G3-G4"]
     assert set(forces) == {"brace_type", "top_chord", "bottom_chord", "geometry", "pairs"}
     for pair, summary in enumerate(forces["pairs"].values()):
         assert summary == expected_summary(engine, pair, range(1, last))
         member_forces = {round(abs(force.value), 3) for force in expected_forces(engine, pair, range(1, last), ("diagonal_down", "diagonal_up"))}
         assert summary["diag_tension_kN"] in member_forces and summary["diag_compression_kN"] in member_forces
-    assert AnalyzerCrossBracingForces(analyzer_bridge).get_crossbracing_count() == (last - 1) * 3
+    assert CrossBracingForces(analyzer_bridge).get_crossbracing_count() == (last - 1) * 3
 
 
 # End diaphragms read only the two support lines, use the engine's one analysis, and leave the engine as they found it.
 def test_end_diaphragm_forces(analyzer_bridge):
-    from osdagbridge_core.solvers.opensees_analyzer.bracing_forces import AnalyzerEndDiaphragmForces
+    from osdagbridge_core.bridge_types.plate_girder.crossbracingforces import EndDiaphragmForces
     engine = analyzer_bridge.grillage_model
     last = engine.bridge_input.bracing.station_count - 1
-    end = AnalyzerEndDiaphragmForces(analyzer_bridge, pair_to_elements={})
+    end = EndDiaphragmForces(analyzer_bridge)
     run = engine.brace_values
     for pair in range(3):
         assert end.get_pair_forces(f"G{pair + 1}-G{pair + 2}", cos_alpha=0.5) == expected_summary(engine, pair, (0, last))
@@ -968,3 +979,43 @@ def test_permanent_load_summary(analyzer_bridge):
     for g, girder in enumerate(loads, start=1):
         assert girder["SW"] == pytest.approx(analyzer_bridge.grillage_model.configs[g - 1].section.A_steel * 1e-6 * bridge.steel.unit_weight_kn_m3)
         assert out[f"{C.KEY_SD_PERMANENT_DL}.G{g}"] == pytest.approx(sum(girder.values()) + out[C.KEY_SD_DL_DC])
+
+
+# Issue #94: the rare SLS check carries thermal stresses at Table B.3's factors - 0.6 accompanying, 1.0 leading - and Class SV none.
+def test_sls_thermal_factors(analyzer_bridge):
+    engine = analyzer_bridge.grillage_model
+    fibres = thermal_fibres(engine.design_values, 0, engine.configs[0])
+    assert fibres, "the run has Fig. 16b stresses"
+    by_name = {c["combination"]: c["thermal_MPa"] for c in engine.per_girder_demands["G1"].sls_candidates}
+    for name, factor in (("serviceability, rare, live leading", 0.6), ("serviceability, rare, thermal leading", 1.0)):
+        for case, by_fibre in fibres.items():
+            assert by_name[name][case] == pytest.approx({f: factor * mpa for f, mpa in by_fibre.items()})
+    assert all(not thermal for name, thermal in by_name.items() if "special vehicle" in name)
+    sls = analyzer_bridge.design_results["per_girder"]["G1"]["sls_fibre_stresses"]
+    assert {sls["concrete_combination"], sls["rebar_combination"], sls["steel_combination"]} <= set(by_name)
+
+
+# The report keys the grillage stages used to fill, now from the analyzer; #89: what the analysis used is what the report lists.
+def test_report_keys_from_the_analyzer(analyzer_bridge):
+    out, engine = analyzer_bridge.output_dict, analyzer_bridge.grillage_model
+    applied = out[C.KEY_APPLIED_LOAD_COMBINATIONS]
+    names = [text.partition(": ")[0] for text in applied]
+    assert "ultimate, basic, live leading" in names and all(": " in text and text.partition(": ")[2] for text in applied)
+    assert [c["name"].partition(" : ")[0] for c in out[C.KEY_ALL_LOAD_COMBINATIONS]] == names
+    assert all(c["included"] for c in out[C.KEY_ALL_LOAD_COMBINATIONS])
+    for name, demand in engine.per_girder_demands.items():
+        assert demand.governing_combination in names, name
+    considered = [case for case, _ in out[C.KEY_LL_CASES_CONSIDERED]]
+    assert out[C.KEY_LL_GOVERNING_CASE] in considered
+    assert all(0 < factor <= 1 for _, factor in out[C.KEY_LL_CASES_CONSIDERED])
+    assert set(out[C.KEY_LL_BRAKING_VEHICLES]) <= {"ClassA", "Class70R", "Class70RT"}
+    assert out[C.KEY_WL_TRANSVERSE_WIND_LL] > 0 and out[C.KEY_WL_LONGITUDINAL_WIND_LL] > 0
+    assert out[C.KEY_WL_LL_APPLICATION_HEIGHT] == 1.5
+    print(out[C.KEY_LL_GOVERNING_CASE], out[C.KEY_LL_BRAKING_VEHICLES], len(applied), out[C.KEY_WL_TRANSVERSE_WIND_LL])
+
+
+# Chapter 3 renders the analyzer's live load, wind on live load and combination tables.
+def test_chapter_3_renders_the_analyzer_keys(analyzer_bridge):
+    from osdagbridge_core.reports.chap3 import ch3_loads
+    text = str(ch3_loads(analyzer_bridge.input_dict, analyzer_bridge.output_dict))
+    assert "ultimate, basic, live leading" in text and analyzer_bridge.output_dict[C.KEY_LL_GOVERNING_CASE] in text

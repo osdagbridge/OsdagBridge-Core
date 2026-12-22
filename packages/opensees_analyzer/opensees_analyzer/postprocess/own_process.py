@@ -274,6 +274,9 @@ def run_analysis(bridge, wind, seismic, temperature, braking_height_m, workers, 
     phase("replaying the governing load states")
     diagrams = bridge_diagrams(analysis, girder_results, seismic, braking_height_m, replay)
     forces = site_forces(analysis.model, wind, seismic, girder_results)
+    # the combinations this run built, each group's adding factor, for the report
+    built = analysis.combinations + (special_vehicle_combinations() if with_special_vehicle else [])
+    forces["combinations"] = {c.name: {group: factors[0] for group, factors in c.factors.items()} for c in built}
     # Only values leave this process: influence surfaces stay behind and vanish with it.
     girder_results.surfaces = girder_results.place_surfaces = {}
     settled_only([*girder_results.criticals.values(), *girder_results.place_criticals.values(), *brace_results.criticals.values()])

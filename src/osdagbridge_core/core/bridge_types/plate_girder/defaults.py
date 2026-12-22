@@ -290,7 +290,7 @@ def _update_typical_section_defaults(input_dict: dict) -> None:
     from osdagbridge_core.core.bridge_components.super_structure.railing.geometry import (
         railing_dead_load_kN_m,
     )
-    _rl_load      = railing_dead_load_kN_m()   # kN/m — IRC 6:2017 Cl.206.5 (150 kg/m)
+    _rl_load      = railing_dead_load_kN_m()   # kN/m — IRC 5:2015 Fig. 1(a) RCC railing, 0.275 m x 1.1 m x 25 kN/m³
     _rl_height_m  = 1100 / 1e3                 # m    — IRC 5:2015 Cl.109.7.2.3 minimum
 
     _update(KEY_RL_TYPE,       "IRC 5 - RCC Railing")

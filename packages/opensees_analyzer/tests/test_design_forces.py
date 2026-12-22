@@ -45,7 +45,7 @@ CROSS_SECTION = DeckCrossSection.from_widths(
 
 STEEL = Steel(elastic_modulus_mpa=200000.0, poissons_ratio=0.3, unit_weight_kn_m3=78.5)
 CONCRETE = Concrete(elastic_modulus_mpa=32000.0, poissons_ratio=0.2, unit_weight_kn_m3=25.0)
-ADDED_DEAD_LOADS = AddedDeadLoads(footpath_kpa=3.6, kerb_kn_per_m=3.24, median_kn_per_m=3.6, crash_barrier_kn_per_m=0.0, railing_kn_per_m=0.0)
+ADDED_DEAD_LOADS = AddedDeadLoads(footpath_kpa=3.6, median_kn_per_m=3.6, crash_barrier_kn_per_m=0.0, railing_kn_per_m=0.0)
 
 BRIDGE = BridgeInput(
     span_m=SPAN_M,

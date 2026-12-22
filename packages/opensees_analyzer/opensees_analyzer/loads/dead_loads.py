@@ -3,7 +3,7 @@ from opensees_analyzer.solver import backend
 from opensees_analyzer.builder.mesh import tributary_length_m
 from opensees_analyzer.loads.load_builders import as_a_load_case, share_between_nodes
 from opensees_analyzer.loads.load_cases import LoadCase
-from opensees_analyzer.utils.constants import CRASH_BARRIER_PREFIX, KERB_PREFIX, MEDIAN_PREFIX, RAILING_PREFIX
+from opensees_analyzer.utils.constants import CRASH_BARRIER_PREFIX, MEDIAN_PREFIX, RAILING_PREFIX
 from opensees_analyzer.irc6.irc_constants import WET_CONCRETE_EXTRA_KN_M3
 
 
@@ -35,7 +35,12 @@ def steel_self_weight_load(model):
     nodal_loads = [(node, *downward_force(load_kn)) for node, load_kn in bracing_weight_at_its_ends(model)]
     return LoadCase(name='steel self weight', nodal_loads=nodal_loads, element_loads=girder_weight_on_the_elements(model))
 
-# construction stage 2 on the bare steel: the wet slab (+1 kN/m3 for wet concrete, Amendment 10), each girder carrying its share of the deck width
+# the hardened slab's weight on the bare steel, each girder carrying its share of the deck width: the slab's permanent dead load
+def slab_load(model):
+    bridge = model.bridge
+    return bare_steel_area_load(model, bridge.concrete.unit_weight_kn_m3 * bridge.deck.thickness_m, 'slab')
+
+# construction stage 2 on the bare steel: the wet slab (+1 kN/m3 for wet concrete, Amendment 10, during casting only)
 def wet_slab_load(model):
     bridge = model.bridge
     return bare_steel_area_load(model, (bridge.concrete.unit_weight_kn_m3 + WET_CONCRETE_EXTRA_KN_M3) * bridge.deck.thickness_m, 'wet slab')
@@ -63,7 +68,7 @@ def girder_weight_on_the_elements(model):
     return [(element, '-beamUniform', (-model.bridge.steel.unit_weight_kn_m3 * model.girders[k].area_m2, 0.0))
             for (k, _), element in model.girder_elements.items()]
 
-# SIDL on the composite deck: footpath as an area load, kerb / median / crash barrier / railing as line loads along each strip's centre
+# SIDL on the composite deck: footpath as an area load, median / crash barrier / railing as line loads along each strip's centre
 def superimposed_dead_load(model):
     forces_kn = {}
     for z_m, kn_per_m in line_loads_across(model.bridge):
@@ -76,10 +81,10 @@ def footpath_loads(model):
     footways = model.bridge.cross_section.footways()
     return deck_loads(model, lambda z_m: footpath_kpa if any(s.z_from_m <= z_m <= s.z_to_m for s in footways) else NOTHING_ON_TOP_KPA)
 
-# (z of the strip centre, kN/m) for every loaded kerb, median, crash barrier and railing strip
+# (z of the strip centre, kN/m) for every loaded median, crash barrier and railing strip
 def line_loads_across(bridge):
     added = bridge.added_dead_loads
-    per_metre_kn = {KERB_PREFIX: added.kerb_kn_per_m, MEDIAN_PREFIX: added.median_kn_per_m,
+    per_metre_kn = {MEDIAN_PREFIX: added.median_kn_per_m,
                     CRASH_BARRIER_PREFIX: added.crash_barrier_kn_per_m, RAILING_PREFIX: added.railing_kn_per_m}
     return [((strip.z_from_m + strip.z_to_m) / 2, kn_per_m) for strip in bridge.cross_section.strips
             for prefix, kn_per_m in per_metre_kn.items() if strip.name.startswith(prefix) and kn_per_m]

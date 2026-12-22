@@ -13,7 +13,7 @@ from test_design_forces import BRIDGE
 from test_golden_values import SPAN_M, WIDE_CARRIAGEWAY, sagging_surface
 
 FOUR_LANE_DECK = DeckCrossSection.from_widths({"footpath_left": 1.5, "kerb_left": 0.45, "carriageway_1": 14.0, "kerb_right": 0.45, "footpath_right": 1.5})
-NO_MEDIAN = AddedDeadLoads(footpath_kpa=3.6, kerb_kn_per_m=3.24, median_kn_per_m=0.0, crash_barrier_kn_per_m=0.0, railing_kn_per_m=0.0)
+NO_MEDIAN = AddedDeadLoads(footpath_kpa=3.6, median_kn_per_m=0.0, crash_barrier_kn_per_m=0.0, railing_kn_per_m=0.0)
 
 
 def test_without_the_reduction_the_worst_unreduced_layout_governs():

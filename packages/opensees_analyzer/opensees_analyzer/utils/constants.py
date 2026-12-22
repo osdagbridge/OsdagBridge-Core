@@ -17,7 +17,6 @@ SMALLER_IS_WORSE = "minimum"
 BOTH_WAYS = (1.0, -1.0)
 
 # ── Deck strips, recognised by the start of their name (dead_loads, bridge) ─────
-KERB_PREFIX = "kerb"
 MEDIAN_PREFIX = "median"
 CRASH_BARRIER_PREFIX = "crash_barrier"
 RAILING_PREFIX = "railing"
