@@ -2,7 +2,8 @@
 
 215.2: metallic structures range from shade max + 15 C down to shade min - 10 C.
 215.3 / Fig. 16b (IRC:6-2017 p. 58) across a composite deck, h1 = 0.6h and h2 = 0.4 m:
-heating T1 at the top, +4 C at h1, 0 at h1 + h2; cooling T1 at the top, 0 at h1, -8 C at h1 + h2.
+heating T1 at the top, +4 C at h1, 0 at h + h2; cooling T1 at the top, 0 from h1 to h, -8 C at h + h2 and below
+(h2 measured from the slab bottom h).
 T1 by slab depth (0.2-0.3 m, interpolated); the figure is drawn for 50 mm surfacing and is used for any surfacing,
 as IRC:SP:120-2018 does with 65-90 mm (decision D13). Snowbound areas: -35 C to +50 C.
 215.4: alpha = 12e-6 / C. IRC:22 clause 603.2.1 sets the slab width each girder works with.
@@ -34,8 +35,8 @@ def test_fig_16b_heating_and_cooling():
     """h = 0.25 m: T1 halfway between 18 and 20.5 heating, 4.4 and 6.8 cooling; h1 = 0.15 m, h1 + h2 = 0.55 m."""
     profiles = temperature_difference_profiles(0.25)
 
-    assert [point for pair in profiles[HEATING] for point in pair] == pytest.approx([0.0, 19.25, 0.15, 4.0, 0.55, 0.0])
-    assert [point for pair in profiles[COOLING] for point in pair] == pytest.approx([0.0, -5.6, 0.15, 0.0, 0.55, -8.0])
+    assert [point for pair in profiles[HEATING] for point in pair] == pytest.approx([0.0, 19.25, 0.15, 4.0, 0.65, 0.0])
+    assert [point for pair in profiles[COOLING] for point in pair] == pytest.approx([0.0, -5.6, 0.15, 0.0, 0.25, 0.0, 0.65, -8.0])
 
 
 @pytest.mark.parametrize("slab_m, heating_c, cooling_c", [(0.2, 18.0, -4.4), (0.3, 20.5, -6.8)])
@@ -93,6 +94,16 @@ def test_primary_stresses_balance_on_the_section(kind, girder):
 
     assert abs(net_force) < 1e-6 * max(abs(s) for s in stresses)
     assert abs(net_moment) < 1e-6 * max(abs(s) for s in stresses)
+
+
+def test_the_reverse_difference_holds_8_c_down_the_steel():
+    """Fig. 16b draws the cooling profile at 8 C from h + h2 to the bottom of the section, so the steel below is not left at 0."""
+    profile = temperature_difference_profiles(0.25)[COOLING]
+    layers = [(depth_m, 1.0, 1.0) for depth_m in (0.0, 0.25, 0.65, 1.0, 1.5)]
+    held = profile + [(1.5, -8.0)]
+    dropped = profile + [(0.66, 0.0), (1.5, 0.0)]
+    assert primary_stresses(layers, profile) == pytest.approx(primary_stresses(layers, held))
+    assert primary_stresses(layers, profile) != pytest.approx(primary_stresses(layers, dropped))
 
 
 def test_a_warm_slab_top_is_squeezed_and_a_cold_one_pulled():
