@@ -266,3 +266,6 @@ tools/
 # Conda build artifacts
 conda-dist/
 conda-bld/
+
+# Dependency directories for package managers
+*deps/
