@@ -5,11 +5,11 @@ PIP_EXE="$PREFIX/bin/python -m pip"
 
 $PIP_EXE install --upgrade pip || echo "pip upgrade skipped"
 
-$PIP_EXE install --no-cache-dir "openseespy>=3.2.2.6" opsvis
+$PIP_EXE install --no-cache-dir "openseespy>=3.2.2.6"
 
 if [ $? -ne 0 ]; then
     echo "WARNING: Optional pip dependencies failed."
-    echo "Run manually: pip install openseespy opsvis"
+    echo "Run manually: pip install openseespy"
     exit 0
 fi
 
