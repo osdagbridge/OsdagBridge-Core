@@ -32,6 +32,7 @@ from osdag_core.cli import _get_output_dictionary
 
 from osdag_core.design_type.compression_member.compression_bolted import Compression_bolted
 from osdag_core.design_type.compression_member.compression_welded import Compression_welded
+from osdag_core.design_type.flexural_member.flexure import Flexure
 from osdag_core.design_type.tension_member.tension_bolted import Tension_bolted
 from osdag_core.design_type.tension_member.tension_welded import Tension_welded
 
@@ -40,7 +41,37 @@ MODULE_CLASS_MAP = {
     "Tension Member Design - Welded to End Gusset": Tension_welded,
     "Struts Bolted to End Gusset": Compression_bolted,
     "Struts Welded to End Gusset": Compression_welded,
+    "Flexural Members - Simply Supported": Flexure,
 }
+
+OSDAG_MATERIAL_MAP = {
+    "165": "E 165 (Fe 290)",
+    "250": "E 250 (Fe 410 W)A",
+    "300": "E 300 (Fe 440)",
+    "350": "E 350 (Fe 490)",
+    "410": "E 410 (Fe 540)",
+    "450": "E 450 (Fe 570)D",
+}
+
+
+def map_material_to_osdag(material_str: str | None) -> str:
+    """
+    Map an IS 2062 material designation (e.g. 'E 350A', 'E 250A', 'E 410')
+    from OsdagBridge to the canonical designation string in Osdag standalone's database.
+    """
+    if not material_str:
+        return "E 250 (Fe 410 W)A"
+
+    mat = str(material_str).strip()
+    for grade_canonical in OSDAG_MATERIAL_MAP.values():
+        if mat == grade_canonical:
+            return mat
+
+    for grade_num, grade_canonical in OSDAG_MATERIAL_MAP.items():
+        if grade_num in mat:
+            return grade_canonical
+
+    return mat
 
 # OUTPUT SUPPRESSION
 @contextlib.contextmanager
