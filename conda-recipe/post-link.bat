@@ -7,12 +7,12 @@ REM Upgrade pip (optional, don't break install)
 %PIP_EXE% install --upgrade pip || echo pip upgrade skipped
 
 REM Install pip-only dependencies
-%PIP_EXE% install --no-cache-dir "openseespy>=3.2.2.6" opsvis
+%PIP_EXE% install --no-cache-dir "openseespy>=3.2.2.6"
 
 REM Never fail conda/constructor install because of pip
 if errorlevel 1 (
     echo WARNING: Optional pip dependencies failed to install.
-    echo Please run manually: pip install openseespy opsvis
+    echo Please run manually: pip install openseespy
     exit /b 0
 )
 

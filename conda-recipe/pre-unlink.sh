@@ -1,7 +1,7 @@
 #!/bin/bash
 echo "Running pre-unlink script for osdagbridge-core..."
 
-"$PREFIX/bin/python" -m pip uninstall -y openseespy opsvis
+"$PREFIX/bin/python" -m pip uninstall -y openseespy
 
 if [ $? -ne 0 ]; then
     echo "WARNING: pip cleanup failed, continuing..."
