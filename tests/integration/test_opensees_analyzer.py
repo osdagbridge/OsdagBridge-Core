@@ -200,7 +200,7 @@ BEARING_NOTE = ("The left support line is held along the span at G2's bearing on
                 "the whole longitudinal force; design that bearing and G2's end for them")
 
 
-# Inputs ospgrillage's analysis also ignores: the run goes ahead, and the analyzer says what it did not follow.
+# Inputs not included in the analysis: the run proceeds, and the analyzer reports what it did not follow.
 @pytest.mark.parametrize("key,value,says", [
     (C.KEY_LL_CUSTOM_VEHICLES, [{"name": "custom"}], "Custom vehicles"),
     (C.KEY_LL_FOOTPATH_PRESSURE_MODE, "Custom", "footpath pressure"),
@@ -291,7 +291,7 @@ def test_surfaces_dropped(analyzer_bridge):
     assert not [o for o in gc.get_objects() if isinstance(o, InfluenceSurface)]
 
 
-# The report's wind and seismic forces, and the design bars for a dropdown load case, match ospgrillage's feature set.
+# The report includes wind and seismic forces, and design bars for a selected load case.
 def test_report_forces_and_case_bars(analyzer_bridge):
     for key in (C.KEY_WL_TRANSVERSE_WIND_FORCE, C.KEY_WL_LONGITUDINAL_WIND_FORCE, C.KEY_WL_VERTICAL_WIND_FORCE, C.KEY_SL_FORCE_LONGITUDINAL, C.KEY_SL_FORCE_TRANSVERSE,
                 C.KEY_SL_FORCE_VERTICAL, C.KEY_SL_DEAD_LOAD_WEIGHT, C.KEY_SL_LIVE_LOAD_WEIGHT):
@@ -925,7 +925,7 @@ def test_analyzer_design_corrections(analyzer_bridge):
         # the bare steel carries its share on a far smaller section than the composite one
         whole = calc.compute_all(Vu_kN=demand.Vu_kN, M_sls_kNm=demand.M_sls_kNm, V_sls_kN=demand.V_sls_kN)
         assert cap.details["sls_actual_stresses"]["fbt_MPa"] > whole.details["sls_actual_stresses"]["fbt_MPa"]
-        # Without a stage split (ospgrillage) the whole moment acts on the short-term section with the original formulas;
+        # Without a stage split, the whole moment acts on the short-term section with the original formulas;
         # M_sls <= 0 is skipped before any stress, as it always was.
         short, slab = comp["short_term"], config.slab
         I, y_na = short[C.KEY_COMP_I], short[C.KEY_COMP_Y_FROM_BOT]

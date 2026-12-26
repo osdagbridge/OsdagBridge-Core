@@ -120,7 +120,8 @@ def build_skeleton(lines):
                         node_tag(panel + 1, line, len(lines)), SKELETON_AREA, SKELETON_MATERIAL)
 
 
-# The analyzer's internal forces as ospgrillage's element end forces in N and N·m: +M and +V at the i end, -M and -V at the j end.
+# The analyzer's internal forces as element end forces in N and N·m:
+# +M and +V at the i end, -M and -V at the j end.
 def girder_end_forces(forces):
     moment = N_PER_KN * forces.composite_moment_kn_m
     shear = N_PER_KN * forces.shear_kn
@@ -134,7 +135,7 @@ def girder_end_forces(forces):
     return end_forces
 
 
-# Forces and displacements of every load state on the skeleton, in ospgrillage's dataset layout; edge lines carry none.
+# Forces and displacements of every load state on the skeleton, in the analyzer's dataset layout; edge lines carry none.
 def states_dataset(states, lines, first_girder_line):
     panels = len(lines[0]) - 1
     stations = panels + 1

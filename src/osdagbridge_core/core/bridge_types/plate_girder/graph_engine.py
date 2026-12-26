@@ -387,7 +387,7 @@ class GirderGraphEngine:
     def _call_loads(self, load_case: str) -> list[dict]:
         """
         Fetch load descriptors for scheme overlay directly from the bridge object.
-        Tries multiple attribute conventions used by ospgrillage load-case objects.
+        Tries multiple attribute conventions used by bridge load-case objects.
         """
         try:
             if not self._require_handler("_call_loads"):
@@ -465,8 +465,8 @@ class GirderGraphEngine:
                 cname = type(load).__name__.lower()
 
                 # Collect defined point handles.
-                # ospgrillage stores points as load_point_1 … load_point_8;
-                # fall back to point1 … point4 for forward-compatibility.
+                # Supports load points named load_point_1 … load_point_8;
+                # falls back to point1 … point4 for forward compatibility.
                 pts = []
                 for i in range(1, 9):
                     p = getattr(load, f"load_point_{i}", None)
@@ -760,8 +760,8 @@ class GirderGraphEngine:
 
         Notes
         -----
-        **Beam sign convention** — In openseespy / ospgrillage the j-node force
-        is returned in the *element's local frame*, where equilibrium requires
+        **Beam sign convention** — OpenSees returns the j-node force
+        in the *element's local frame*, where equilibrium requires
         ``Vy_j = -Vy_i`` for a simply supported beam with no intermediate
         loads.  To obtain a *global* diagram value at the j-end we negate the
         stored j value: ``v_global_j = -v_j``.
