@@ -6,16 +6,16 @@ load auditing within the OsdagBridge framework.
 
 ARCHITECTURE & DATA FLOW
 -------------------------
-1.  Result Capture  : Reads raw force/moment/reaction datasets from
-                      OpenSeespy via osmgrillage, keyed by load-case
-                      name and element ID.
+1.  Result Capture  : Reads force, moment, and reaction datasets
+                      produced by the OpenSees Analyzer, keyed by
+                      load-case name and element ID.
 2.  Girder BFS      : Uses Breadth-First Search on the grillage
                       adjacency graph to reconstruct continuous
                       longitudinal girders (EB1, G1 … Gn, EB2) from
                       individual frame elements.
-3.  Load Extraction : Reads applied loads directly from ospgrillage
-                      Load objects (Line / Patch / Point) and compares
-                      with analysis results for audit compliance.
+3.  Load Extraction : Reads dead-load and vehicle-load data from the
+                      bridge load cases (Line / Patch / Point) and
+                      compares with analysis results for audit compliance.
 4.  IRC:6 Vehicles  : Calls IRC6_2017.cl_204_1_Class70R_vehicle_wheel()
                       and IRC6_2017.cl_204_1_ClassA_vehicle() to obtain
                       local axle x-positions and wheel z-offsets, then
@@ -908,7 +908,7 @@ class PlateGirderAnalysisResults:
                 
                 eid = elements[0]
                 
-                # Extract properties from the ospgrillage section object
+                # Read properties from the section object assigned to the bridge
                 rows.append({
                     "Girder Category": label,
                     "Assigned Section Object": f"bridge.{attr_name}",
@@ -1195,7 +1195,7 @@ class PlateGirderAnalysisResults:
         girder_name : str
             Girder identifier, e.g. ``"G1"``.
         component : str
-            Displacement component — ospgrillage stores these as ``"dx"``,
+            Displacement component — the graph engine uses ``"dx"``,
             ``"dy"``, ``"dz"`` (translational) in the ``displacements``
             DataArray.
 
@@ -1220,10 +1220,10 @@ class PlateGirderAnalysisResults:
         if disp_da is None:
             return pd.DataFrame()
 
-        # ospgrillage stores static displacements (from ops.nodeDisp) under the
-        # single-letter components "x", "y", "z". The "dx"/"dy"/"dz" slots hold
-        # nodal velocity (ops.nodeVel) which is NaN for a static analysis.
-        # Map the graph-engine convention ("dy") to the live dataset key ("y").
+        # OpenSees nodeDisp results use the single-letter components
+        # "x", "y", "z". Map the graph-engine convention ("dx", "dy", "dz")
+        # to the corresponding displacement dataset keys.
+
         _DISP_COMPONENT_MAP = {"dx": "x", "dy": "y", "dz": "z"}
         ds_component = _DISP_COMPONENT_MAP.get(component, component)
 
@@ -1346,7 +1346,7 @@ class PlateGirderAnalysisResults:
 
         For each vehicle in the load-case:
           - Detects vehicle type from the load-case name (Class70R / ClassA)
-          - Reads the vehicle's global reference position from ospgrillage
+          - Reads the vehicle's global reference position from its load object
           - Calls the matching IRC6_2017 method for local axle X positions,
             local wheel Z offsets, and per-axle loads
           - Global wheel position = vehicle_global + local_offset
@@ -1865,4 +1865,3 @@ class PlateGirderAnalysisResults:
 
             else:
                 print("❌ Invalid option")
-

@@ -153,7 +153,7 @@ def case_demand(states, girder, name, envelope, dead=None, governing_values=None
     return {"Mu_kNm": moment, "Vu_kN": shear, "M_sls_kNm": moment if service else 0.0, "V_sls_kN": shear if service else 0.0,
             "M_sls_stages_kNm": stages,
             "M_construction_kNm": moment if kind == "DL" else 0.0, "M_girder_sw_kNm": moment if name == "SW" else 0.0,
-            # DL sag is checked post-camber (the plotted deflection is pre-camber), as the girder envelope and ospgrillage do
+            # DL sag is checked post-camber (the plotted deflection is pre-camber), consistent with the girder envelope calculation.
             "delta_live_mm": deflection if kind == "live_only" else 0.0,
             "delta_dl_mm": envelope.delta_dl_mm if kind == "DL" else 0.0,
             "camber_mm": envelope.camber_mm if kind == "DL" else 0.0,

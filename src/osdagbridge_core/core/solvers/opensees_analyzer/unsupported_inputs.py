@@ -47,7 +47,7 @@ def member_differs(d, key, expected):
     return any(full.startswith(key + ".G") and value != expected for full, value in d.items())
 
 
-# Inputs the analysis does not follow, each stated instead of ignored. ospgrillage's analysis does not read these either;
+# Inputs not included in the analysis are reported explicitly rather than silently ignored;
 # member design still checks every pair's own section against the forces.
 def simplifications(bridge):
     d = bridge.input_dict

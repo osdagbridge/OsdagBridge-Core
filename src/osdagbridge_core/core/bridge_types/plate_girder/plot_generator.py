@@ -1566,7 +1566,7 @@ def build_figure_deflection(ds, disp_key, nodes, members, edge_dist=0.0, eng_sca
     base_color = "#388E3C"   # green baseline
 
     # =========================================================
-    # PHASE 1: FOOLPROOF DATA EXTRACTION (ospgrillage Mapping)
+    # PHASE 1: DISPLACEMENT DATA EXTRACTION (component mapping)
     # =========================================================
     disp_dict = {}
     actual_comp = None
