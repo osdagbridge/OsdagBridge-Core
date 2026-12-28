@@ -22,7 +22,7 @@ class Database:
         self.connection = sqlite3.connect(self.db_name)
         self.connection.execute("PRAGMA foreign_keys = ON")
         self.cursor = self.connection.cursor()
-        if db_missing or not self._table_exists("stations"):
+        if db_missing or not self._is_populated():
             schema_file = os.path.join(os.path.dirname(__file__), 'schema.sql')
             if os.path.exists(schema_file):
                 with open(schema_file, 'r', encoding='utf-8') as f:
@@ -43,6 +43,10 @@ class Database:
         Execute the SQL schema file to create (and optionally seed) the database.
         Uses executescript to safely run multi-statement SQL.
         """
+        if not os.path.isabs(schema_file) and not os.path.exists(schema_file):
+            candidate = os.path.join(os.path.dirname(__file__), schema_file)
+            if os.path.exists(candidate):
+                schema_file = candidate
         if not os.path.exists(schema_file):
             raise FileNotFoundError(f"Schema file '{schema_file}' not found")
 
@@ -64,6 +68,19 @@ class Database:
             (name,)
         )
         return self.cursor.fetchone() is not None
+
+    def _is_populated(self) -> bool:
+        """Check if all required tables exist and are populated with data."""
+        try:
+            for tbl in ("stations", "temperature_data", "zone_data", "windspeed_data"):
+                if not self._table_exists(tbl):
+                    return False
+                self.cursor.execute(f"SELECT 1 FROM {tbl} LIMIT 1")
+                if not self.cursor.fetchone():
+                    return False
+            return True
+        except Exception:
+            return False
 
     def _bootstrap_stations_if_missing(self):
         """
