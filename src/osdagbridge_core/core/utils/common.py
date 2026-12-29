@@ -957,6 +957,9 @@ KEY_TL_TEMP_RISE                = "loading.temperature_load.computed.temp_rise"
 KEY_TL_TEMP_FALL                = "loading.temperature_load.computed.temp_fall"
 KEY_TL_SNOWBOUND                = "loading.temperature_load.snowbound"  # cl. 215.2
 
+#--------------- Custom Load Sub-Tab ------------------------------------------------------
+KEY_CUSTOM_LOADS                = "loading.custom_load.items"
+
 #--------------- Load Combination Sub-Tab -------------------------------------------------
 
 KEY_LC_COMBINATIONS   = "loading.load_combination.combinations"
